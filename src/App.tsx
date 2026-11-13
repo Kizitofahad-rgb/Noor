@@ -86,7 +86,7 @@ function NoorApp() {
   return (
     <div
       data-section={activeThemeSection}
-      className="min-h-screen bg-bg-primary text-text-primary flex flex-col font-serif selection:bg-accent-gold/30 selection:text-text-primary pb-20 md:pb-16 transition-colors duration-500"
+      className="min-h-screen bg-bg-primary text-text-primary flex flex-col font-editorial selection:bg-accent-gold/25 selection:text-text-primary pb-24 md:pb-20 transition-colors duration-300"
     >
       {/* Top Navigation */}
       <Navbar
@@ -99,7 +99,7 @@ function NoorApp() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+      <main className="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 pt-8 sm:pt-10">
         {activeTab === 'home' && (
           <HomeView
             onNavigate={handleNavigate}

@@ -162,7 +162,7 @@ export function AudioPlayerBar({
   };
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-50 bg-bg-primary/95 backdrop-blur-md text-text-primary border-t border-accent-gold/45 shadow-2xl px-4 py-3.5 sm:px-6">
+    <div className="fixed bottom-0 left-0 right-0 z-50 bg-bg-primary/95 backdrop-blur-md text-text-primary border-t border-[var(--border-subtle)] shadow-2xl px-4 py-3.5 sm:px-6 font-ui">
       {/* Progress scrubber bar */}
       <div
         onClick={handleSeek}
@@ -182,25 +182,25 @@ export function AudioPlayerBar({
           <button
             onClick={restart}
             title="Restart"
-            className="p-2 text-accent-gold/80 hover:text-accent-gold rounded-xl hover:bg-bg-card transition-colors hidden sm:block border border-accent-gold/30"
+            className="p-2 text-accent-gold/80 hover:text-accent-gold rounded-xl hover:bg-bg-card transition-colors hidden sm:block border border-[var(--border-subtle)] cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
           </button>
           <div className="truncate">
             <div className="flex items-center gap-2.5">
-              <span className="font-bold text-base text-text-primary truncate font-serif">{audioState.title}</span>
+              <span className="font-display font-semibold text-base text-text-primary truncate">{audioState.title}</span>
               {audioState.arabicSnippet && (
-                <span className="font-arabic text-accent-gold text-lg hidden md:inline truncate">
+                <span className="font-arabic text-accent-gold text-xl hidden md:inline truncate">
                   {audioState.arabicSnippet}
                 </span>
               )}
             </div>
             <div className="text-sm text-text-secondary truncate mt-0.5">
               {hasError ? (
-                <span className="text-amber-400 font-semibold">Audio not cached for offline · Reconnect to play</span>
+                <span className="text-amber-400 font-semibold">Audio not cached offline · Reconnect to play</span>
               ) : (
                 <>
-                  {audioState.subtitle} · <span className="text-accent-gold font-semibold">{activeReciter.name}</span>
+                  {audioState.subtitle} · <span className="text-accent-gold font-medium">{activeReciter.name}</span>
                 </>
               )}
             </div>
@@ -209,14 +209,14 @@ export function AudioPlayerBar({
 
         {/* Controls */}
         <div className="flex items-center gap-3 shrink-0">
-          <div className="text-xs sm:text-sm font-mono text-text-secondary hidden sm:block font-medium">
+          <div className="text-sm tabular-nums text-text-secondary hidden sm:block font-medium">
             {formatSec(currentTime)} / {formatSec(duration)}
           </div>
 
           <button
             onClick={togglePlay}
             disabled={loading}
-            className="w-11 h-11 rounded-full bg-accent-gold hover:bg-accent-gold-dim text-bg-primary flex items-center justify-center transition-transform active:scale-95 shadow-md shrink-0 cursor-pointer"
+            className="w-11 h-11 rounded-full bg-accent-gold hover:bg-accent-gold-dim text-bg-primary flex items-center justify-center transition-transform active:scale-95 shrink-0 cursor-pointer"
           >
             {loading ? (
               <div className="w-4 h-4 border-2 border-bg-primary border-t-transparent rounded-full animate-spin" />
@@ -229,18 +229,18 @@ export function AudioPlayerBar({
 
           <button
             onClick={onOpenSettings}
-            className="px-3 py-2 text-text-primary hover:text-accent-gold hover:bg-bg-card rounded-xl text-xs sm:text-sm flex items-center gap-1.5 transition-colors border border-accent-gold/35"
+            className="px-3.5 py-2 text-text-primary hover:text-accent-gold hover:bg-bg-card rounded-xl text-sm flex items-center gap-2 transition-colors border border-[var(--border-subtle)] cursor-pointer"
           >
             <Volume2 className="w-4 h-4 text-accent-gold" />
-            <span className="hidden md:inline font-semibold">Reciter</span>
-            <span className="px-1.5 py-0.5 bg-bg-card rounded text-xs text-accent-gold font-mono border border-accent-gold/30 font-bold">
+            <span className="hidden md:inline font-medium">Reciter</span>
+            <span className="px-2 py-0.5 bg-bg-inset rounded text-xs text-accent-gold font-semibold tabular-nums">
               {audioRate}x
             </span>
           </button>
 
           <button
             onClick={onClose}
-            className="p-2 text-text-secondary hover:text-accent-gold rounded-xl hover:bg-bg-card transition-colors border border-accent-gold/25"
+            className="p-2 text-text-secondary hover:text-accent-gold rounded-xl hover:bg-bg-card transition-colors border border-[var(--border-subtle)] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

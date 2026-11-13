@@ -8,7 +8,7 @@ import {
   Bookmark,
   BookmarkCheck,
   Download,
-  WifiOff,
+  ArrowRight,
 } from 'lucide-react';
 import { surahs, type Surah } from '@/lib/content';
 import { reciters, getSurahAudioUrl } from '@/lib/recitationAudio';
@@ -28,9 +28,12 @@ export function QuranView({
   onOpenAudioSettings: () => void;
 }) {
   const { readSurahs, markSurahRead, reciterId, savedItems, toggleSaved } = useNoor();
-  const { isOnline, isCached, cacheSurah, isCaching, cachedCount } = useOfflineStatus();
+  const { isCached, cacheSurah, isCaching, cachedCount } = useOfflineStatus();
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterRevelation, setFilterRevelation] = useState<'All' | 'Meccan' | 'Medinan' | 'Offline Ready'>('All');
+  const [filterRevelation, setFilterRevelation] = useState<
+    'All' | 'Meccan' | 'Medinan' | 'Offline Ready'
+  >('All');
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const activeReciter = reciters.find((r) => r.id === reciterId) || reciters[0];
 
@@ -41,7 +44,6 @@ export function QuranView({
       .replace(/[^a-z0-9]/gi, '');
 
   const filteredSurahs = surahs.filter((s) => {
-    // If filter is Offline Ready, only return cached surahs
     if (filterRevelation === 'Offline Ready' && !isCached(s.number)) {
       return false;
     }
@@ -88,70 +90,83 @@ export function QuranView({
     });
   };
 
+  const lastReadSurah =
+    readSurahs.length > 0 ? surahs.find((s) => s.id === readSurahs[readSurahs.length - 1]) : null;
+
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-14 text-text-primary">
-      {/* Title & Reciter Info Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Full-Screen Immersive Reading & Tilawah Sanctuary</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-text-primary tracking-tight font-serif">
-            The Noble Quran (القرآن الكريم)
-          </h1>
-          <p className="text-text-secondary text-sm sm:text-base mt-1">
-            Complete 114 chapters with Arabic Uthmani text, continuous Mushaf Tilawah, English translations, recitation audio, and verse-by-verse Tafsir.
-          </p>
-        </div>
+    <div className="space-y-10 max-w-6xl mx-auto pb-16 text-text-primary">
+      {/* Editorial 2-Column Hero */}
+      <section className="rounded-2xl bg-bg-card border border-[var(--border-subtle)] overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-between space-y-6">
+            <div className="space-y-4">
+              <div className="font-ui text-sm font-medium text-accent-gold flex items-center gap-2">
+                <BookOpen className="w-4 h-4" />
+                <span>Al-Qur’an Al-Karim · 114 Complete Chapters</span>
+              </div>
 
-        <button
-          onClick={onOpenAudioSettings}
-          className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-bg-card border border-accent-gold/40 hover:border-accent-gold shadow-xs text-sm text-text-primary transition-colors shrink-0"
-        >
-          <Volume2 className="w-5 h-5 text-accent-gold" />
-          <div className="text-left">
-            <div className="text-xs text-accent-gold font-semibold uppercase tracking-wider">Reciter (Qari)</div>
-            <div className="truncate max-w-[160px] text-text-primary font-bold text-sm">{activeReciter.name}</div>
-          </div>
-        </button>
-      </div>
+              <h1 className="text-3xl sm:text-4xl lg:text-[2.65rem] font-display font-semibold text-text-primary leading-tight">
+                The Noble Quran
+              </h1>
 
-      {/* Full Screen Reading Highlight Banner */}
-      <div className="relative rounded-2xl bg-gradient-to-r from-emerald-950/70 via-bg-card to-emerald-950/70 border border-emerald-500/40 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
-        <div className="flex items-center gap-3.5">
-          <div className="w-12 h-12 rounded-xl bg-emerald-900/50 border border-emerald-400/50 text-emerald-300 flex items-center justify-center font-bold text-xl shadow-xs shrink-0">
-            📖
+              <p className="text-base sm:text-lg text-text-secondary leading-relaxed max-w-2xl">
+                Every chapter in Uthmani Arabic calligraphy, continuous Mushaf view, verse-by-verse recitation audio, English translations, and classical Tafsir.
+              </p>
+            </div>
+
+            <div className="pt-5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-4">
+              <button
+                onClick={onOpenAudioSettings}
+                className="inline-flex items-center gap-3 px-4 py-2.5 rounded-xl bg-bg-inset hover:bg-bg-primary border border-[var(--border-subtle)] text-sm text-text-primary transition-colors cursor-pointer"
+              >
+                <Volume2 className="w-4 h-4 text-accent-gold shrink-0" />
+                <div className="text-left font-ui">
+                  <div className="text-xs text-text-muted">Active Reciter</div>
+                  <div className="truncate max-w-[190px] font-semibold text-text-primary">
+                    {activeReciter.name}
+                  </div>
+                </div>
+              </button>
+
+              {lastReadSurah && (
+                <button
+                  onClick={() => onOpenSurah(lastReadSurah)}
+                  className="px-5 py-2.5 rounded-xl bg-accent-gold hover:bg-accent-gold-dim text-bg-primary font-ui font-semibold text-sm inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>Resume {lastReadSurah.name}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-2">
-              <span>Immersive Full-Screen Sanctuary Active</span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                {cachedCount} Cached Offline
+
+          <div className="lg:col-span-5 relative min-h-[220px] bg-bg-inset overflow-hidden">
+            {!heroImgFailed ? (
+              <img
+                src="/src/assets/images/quran_manuscript_art_1794592189419.jpg"
+                alt="Illuminated Quran manuscript open on a wooden lectern"
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full bg-gradient-to-br from-bg-inset via-bg-card to-bg-primary flex items-center justify-center p-8">
+                <span className="font-arabic text-5xl text-accent-gold">القرآن الكريم</span>
+              </div>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
+            <div className="absolute bottom-5 left-6 right-6 text-white font-ui text-sm flex items-center justify-between gap-2">
+              <span className="text-stone-200 tabular-nums">
+                {readSurahs.length} chapters read
+              </span>
+              <span className="text-amber-200 tabular-nums font-medium">
+                {cachedCount} saved offline
               </span>
             </div>
-            <p className="text-xs sm:text-sm text-text-secondary mt-0.5">
-              Select any chapter below to enter distraction-free full-screen reading. Chapters you read are automatically preserved for offline access.
-            </p>
           </div>
         </div>
+      </section>
 
-        {readSurahs.length > 0 && (
-          <button
-            onClick={() => {
-              const lastId = readSurahs[readSurahs.length - 1];
-              const lastSurah = surahs.find((s) => s.id === lastId);
-              if (lastSurah) onOpenSurah(lastSurah);
-            }}
-            className="px-4 py-2 rounded-xl bg-accent-gold text-bg-primary font-bold text-xs uppercase tracking-wider flex items-center gap-2 hover:bg-accent-gold-dim transition-transform active:scale-95 shadow-xs shrink-0"
-          >
-            <span>Resume Reading</span>
-            <BookOpen className="w-3.5 h-3.5" />
-          </button>
-        )}
-      </div>
-
-      {/* Offline Sanctuary Alert Banner (shown when offline) */}
       <OfflineSanctuaryBanner
         onOpenSurahById={(num) => {
           const s = surahs.find((x) => x.number === num);
@@ -159,51 +174,53 @@ export function QuranView({
         }}
       />
 
-      {/* Search & Revelation Filter */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-5 h-5 text-accent-gold/70 absolute left-4 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by surah name, number, meaning (e.g. Fatihah, 67, Kingdom)..."
-            className="w-full bg-bg-card border border-accent-gold/45 rounded-2xl pl-12 pr-4 py-3 text-sm sm:text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
-          />
+      {/* Search & Filter Row */}
+      <div className="space-y-3">
+        <div className="flex flex-col md:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="w-5 h-5 text-text-muted absolute left-4 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search by surah name, number, or meaning (e.g. Al-Baqarah, 67, Mercy)..."
+              className="w-full bg-bg-card border border-[var(--border-subtle)] rounded-xl pl-12 pr-4 py-3 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold font-ui"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 bg-bg-card border border-[var(--border-subtle)] p-1 rounded-xl shrink-0 self-start md:self-auto overflow-x-auto max-w-full font-ui text-sm">
+            {(['All', 'Meccan', 'Medinan', 'Offline Ready'] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setFilterRevelation(tab)}
+                className={`px-3.5 py-2 rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  filterRevelation === tab
+                    ? 'bg-accent-gold text-bg-primary font-semibold'
+                    : 'text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                {tab === 'Offline Ready' ? `Offline (${cachedCount})` : tab}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 bg-bg-card/90 border border-accent-gold/35 p-1.5 rounded-2xl shrink-0 self-start sm:self-auto overflow-x-auto max-w-full">
-          {(['All', 'Meccan', 'Medinan', 'Offline Ready'] as const).map((tab) => (
+        <div className="flex items-center justify-between font-ui text-sm text-text-muted px-1">
+          <span className="tabular-nums">
+            Showing <strong className="text-text-primary">{filteredSurahs.length}</strong> of {surahs.length} chapters
+          </span>
+          {searchQuery && (
             <button
-              key={tab}
-              onClick={() => setFilterRevelation(tab)}
-              className={`px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all uppercase tracking-wider whitespace-nowrap ${
-                filterRevelation === tab
-                  ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/60 shadow-xs'
-                  : 'text-text-secondary hover:text-text-primary'
-              }`}
+              onClick={() => setSearchQuery('')}
+              className="text-accent-gold hover:underline font-medium cursor-pointer"
             >
-              {tab === 'Offline Ready' ? `Offline (${cachedCount})` : tab}
+              Clear Search
             </button>
-          ))}
+          )}
         </div>
       </div>
 
-      <div className="flex items-center justify-between text-xs text-text-muted px-1">
-        <span>
-          Showing <strong className="text-accent-gold">{filteredSurahs.length}</strong> of {surahs.length} Surahs
-        </span>
-        {searchQuery && (
-          <button
-            onClick={() => setSearchQuery('')}
-            className="text-accent-gold hover:underline font-semibold"
-          >
-            Clear Search
-          </button>
-        )}
-      </div>
-
-      {/* Surah List */}
+      {/* Surah Directory Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {filteredSurahs.map((surah) => {
           const isRead = readSurahs.includes(surah.id);
@@ -214,42 +231,25 @@ export function QuranView({
             <OrnamentedCard
               key={surah.id}
               onClick={() => onOpenSurah(surah)}
-              className="p-5 sm:p-6 flex items-center justify-between gap-4 group cursor-pointer hover:border-accent-gold transition-colors"
+              className="p-5 sm:p-6 flex items-center justify-between gap-4 group cursor-pointer"
             >
               <div className="flex items-center gap-4 min-w-0">
-                <div className="w-13 h-13 rounded-xl bg-bg-primary border border-accent-gold/45 text-accent-gold flex items-center justify-center font-bold text-base shrink-0 group-hover:border-accent-gold group-hover:bg-accent-gold group-hover:text-bg-primary transition-all shadow-xs">
+                <div className="w-12 h-12 rounded-xl bg-bg-inset border border-[var(--border-subtle)] text-accent-gold flex items-center justify-center font-ui font-bold text-base tabular-nums shrink-0 group-hover:bg-accent-gold group-hover:text-bg-primary group-hover:border-accent-gold transition-colors">
                   {String(surah.number).padStart(2, '0')}
                 </div>
 
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-bold text-text-primary text-base sm:text-lg truncate font-serif">{surah.name}</h3>
-                    <span className="text-xs px-2.5 py-0.5 rounded-md bg-bg-primary text-accent-gold border border-accent-gold/35 shrink-0 font-semibold uppercase tracking-wider">
-                      {surah.revelation}
-                    </span>
-
-                    {isSurahOffline ? (
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-semibold uppercase tracking-wider flex items-center gap-1">
-                        <CheckCircle2 className="w-2.5 h-2.5" />
-                        <span>Offline</span>
-                      </span>
-                    ) : (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          cacheSurah(surah.number);
-                        }}
-                        disabled={isCaching === surah.number}
-                        title="Save Surah for offline reading"
-                        className="text-[10px] px-2 py-0.5 rounded-full bg-bg-primary hover:bg-accent-gold/15 text-text-muted hover:text-accent-gold border border-accent-gold/25 transition-colors flex items-center gap-1"
-                      >
-                        <Download className="w-2.5 h-2.5" />
-                        <span>{isCaching === surah.number ? 'Saving...' : 'Cache'}</span>
-                      </button>
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h3 className="font-display font-semibold text-text-primary text-xl truncate group-hover:text-accent-gold transition-colors">
+                      {surah.name}
+                    </h3>
+                    {isRead && (
+                      <CheckCircle2 className="w-4 h-4 text-accent-gold shrink-0" aria-label="Chapter read" />
                     )}
                   </div>
-                  <div className="text-sm text-text-secondary truncate mt-0.5 font-medium">
-                    {surah.meaning} · {surah.verses} Verses
+
+                  <div className="font-ui text-sm text-text-secondary truncate">
+                    {surah.meaning} · <span className="tabular-nums">{surah.verses} verses</span> · {surah.revelation}
                   </div>
                 </div>
               </div>
@@ -259,16 +259,32 @@ export function QuranView({
                   <span className="font-arabic text-accent-gold text-2xl sm:text-3xl font-medium block leading-tight">
                     {surah.arabic}
                   </span>
-                  <span className="text-xs text-text-muted font-mono font-medium">
-                    ~{surah.time}
-                  </span>
+                  <div className="flex items-center justify-end gap-2 mt-0.5 font-ui text-xs text-text-muted">
+                    <span className="tabular-nums">{surah.time}</span>
+                    {!isSurahOffline ? (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          cacheSurah(surah.number);
+                        }}
+                        disabled={isCaching === surah.number}
+                        title="Save Surah for offline reading"
+                        className="text-text-muted hover:text-accent-gold transition-colors cursor-pointer inline-flex items-center gap-1"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{isCaching === surah.number ? '...' : 'Save'}</span>
+                      </button>
+                    ) : (
+                      <span className="text-accent-gold">· Offline</span>
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 pl-2 border-l border-accent-gold/25">
+                <div className="flex items-center gap-1.5 pl-3 border-l border-[var(--border-subtle)]">
                   <button
                     onClick={(e) => handlePlaySurahAudio(e, surah)}
                     title="Play Recitation"
-                    className="p-2.5 rounded-xl bg-bg-primary hover:bg-bg-card text-accent-gold border border-accent-gold/35 hover:border-accent-gold transition-colors shadow-xs"
+                    className="p-2.5 rounded-xl bg-bg-inset hover:bg-accent-gold hover:text-bg-primary text-accent-gold border border-[var(--border-subtle)] transition-colors cursor-pointer"
                   >
                     <Play className="w-4 h-4 fill-current" />
                   </button>
@@ -278,11 +294,11 @@ export function QuranView({
                       e.stopPropagation();
                       toggleSaved(`surah-${surah.id}`);
                     }}
-                    title="Bookmark"
-                    className={`p-2.5 rounded-xl border transition-colors ${
+                    title="Bookmark chapter"
+                    className={`p-2.5 rounded-xl border transition-colors cursor-pointer ${
                       isSaved
-                        ? 'text-accent-gold bg-accent-gold/20 border-accent-gold'
-                        : 'text-text-muted border-transparent hover:text-accent-gold hover:border-accent-gold/40'
+                        ? 'text-accent-gold bg-accent-gold/15 border-accent-gold/50'
+                        : 'text-text-muted border-transparent hover:text-accent-gold hover:border-[var(--border-subtle)]'
                     }`}
                   >
                     {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
@@ -296,22 +312,23 @@ export function QuranView({
 
       {filteredSurahs.length === 0 && (
         <OrnamentedCard className="text-center py-16 p-6">
-          <BookOpen className="w-12 h-12 text-accent-gold/50 mx-auto mb-3" />
-          <h4 className="text-text-primary font-bold text-lg">No Surahs Match "{searchQuery}"</h4>
-          <p className="text-sm text-text-secondary mt-1">Try searching by surah name, number, or translation meaning.</p>
+          <BookOpen className="w-10 h-10 text-accent-gold/60 mx-auto mb-3" />
+          <h4 className="text-text-primary font-display font-semibold text-xl">
+            No Surahs match “{searchQuery}”
+          </h4>
+          <p className="text-base text-text-secondary mt-1">
+            Try searching by chapter name, number, or translation meaning.
+          </p>
         </OrnamentedCard>
       )}
 
-      {/* Learning Prompt Box */}
-      <BorderedSubPanel className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-5">
-        <div className="flex items-center gap-3.5">
-          <CheckCircle2 className="w-6 h-6 text-accent-gold shrink-0" />
-          <div className="text-sm sm:text-base text-text-primary leading-relaxed">
-            <span className="font-bold text-accent-gold uppercase tracking-wider text-xs block sm:inline mr-2">
-              Tajweed Color Rules Activated:
-            </span>
-            Madd (Elongation in Gold), Waqf (Pause in Crimson), Wasl (Joining in Green), and Ghunnah (Humming in Teal) are tagged in each deep dive study view.
-          </div>
+      {/* Tajweed Legend */}
+      <BorderedSubPanel className="p-5 sm:p-6">
+        <div className="text-base text-text-secondary leading-relaxed">
+          <span className="font-ui text-sm font-semibold text-accent-gold mr-2">
+            Color-Coded Tajweed Active:
+          </span>
+          Madd (Elongation in Gold), Waqf (Pause in Crimson), Wasl (Joining in Green), and Ghunnah (Humming in Teal) appear inside the verse study view.
         </div>
       </BorderedSubPanel>
     </div>

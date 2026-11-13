@@ -675,39 +675,29 @@ export function PrayerTimesWidget() {
   return (
     <OrnamentedCard className="p-6 sm:p-7 space-y-6">
       {/* Header: Location & Calculation Method Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-accent-gold/20 pb-5">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--border-subtle)] pb-5 font-ui">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold tracking-wider uppercase border border-accent-gold/30">
-              <Clock className="w-3.5 h-3.5" />
-              Salat Times
+          <div className="flex items-center gap-3 flex-wrap">
+            <span className="inline-flex items-center gap-2 text-accent-gold text-sm font-semibold">
+              <Clock className="w-4 h-4" />
+              <span>Salat Times</span>
             </span>
 
-            {/* Geolocation status pill */}
             <button
               onClick={requestGeolocation}
               disabled={isLocating}
-              title="Click to detect exact GPS or network location"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-bg-card border border-accent-gold/35 hover:border-accent-gold text-text-primary hover:text-accent-gold text-xs font-medium transition-colors shadow-2xs cursor-pointer"
+              title="Detect GPS or network location"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-bg-inset border border-[var(--border-subtle)] hover:border-accent-gold text-text-primary hover:text-accent-gold text-sm font-medium transition-colors cursor-pointer"
             >
-              <MapPin className={`w-3.5 h-3.5 ${isLocating ? 'animate-bounce text-accent-gold' : 'text-accent-gold'}`} />
-              <span className="font-bold">{location.city}</span>
+              <MapPin className="w-4 h-4 text-accent-gold" />
+              <span className="font-semibold">{location.city}</span>
               {location.country && <span className="text-text-muted hidden md:inline">({location.country})</span>}
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-accent-gold/15 text-accent-gold font-mono font-bold">
-                {location.source === 'gps'
-                  ? 'GPS'
-                  : location.source === 'ip'
-                  ? 'Network'
-                  : location.source === 'search'
-                  ? 'Custom'
-                  : 'Preset'}
-              </span>
-              <RefreshCw className={`w-3 h-3 ml-0.5 ${isLocating ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ml-0.5 ${isLocating ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
-          <p className="text-xs sm:text-sm text-text-secondary">
-            High-precision astronomical calculations calibrated to local mosque timings.
+          <p className="text-sm sm:text-base text-text-secondary">
+            Astronomical prayer calculations calibrated to local mosque timings.
           </p>
         </div>
 
@@ -1041,88 +1031,79 @@ export function PrayerTimesWidget() {
 
       {/* Main Countdown Hero Highlight */}
       {prayerSchedule && (
-        <div className="relative overflow-hidden rounded-2xl border-2 border-accent-gold/50 bg-gradient-to-br from-bg-card via-bg-card/95 to-bg-primary p-5 sm:p-7 shadow-xl">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-bg-inset p-6 sm:p-8">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             {/* Left Column: Next Prayer Name & Arabic */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-xs uppercase tracking-wider font-bold text-accent-gold">
-                  Next Prayer
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5 flex-wrap font-ui text-sm">
+                <span className="font-semibold text-accent-gold">Next Prayer</span>
+                <span className="text-text-muted">·</span>
+                <span className="text-text-secondary">
+                  Current: <span className="text-text-primary font-medium">{prayerSchedule.currentActive}</span>
                 </span>
                 <span className="text-text-muted">·</span>
-                <span className="text-xs text-text-secondary">
-                  Current window: <span className="text-text-primary font-semibold">{prayerSchedule.currentActive}</span>
-                </span>
-
-                {/* Location indicator pill */}
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-accent-gold/15 border border-accent-gold/35 text-[11px] font-semibold text-accent-gold">
-                  <MapPin className="w-3 h-3" />
-                  <span>{location.city}</span>
-                </span>
+                <span className="text-accent-gold font-medium">{location.city}</span>
 
                 {syncedMosque && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-950/70 border border-emerald-500/50 text-emerald-300 text-[11px] font-medium">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    <span className="max-w-[200px] truncate">Synced: {syncedMosque.name}</span>
+                  <span className="inline-flex items-center gap-1.5 text-accent-gold font-medium">
+                    <span>· {syncedMosque.name}</span>
                     <button
                       onClick={handleClearMosqueSync}
                       title="Clear mosque sync"
-                      className="hover:text-white ml-0.5 cursor-pointer"
+                      className="hover:text-text-primary cursor-pointer"
                     >
-                      <X className="w-2.5 h-2.5" />
+                      <X className="w-3.5 h-3.5" />
                     </button>
                   </span>
                 )}
               </div>
 
-              <div className="flex items-baseline gap-3 flex-wrap">
-                <h3 className="text-3xl sm:text-4xl md:text-5xl font-bold text-text-primary font-serif">
+              <div className="flex items-baseline gap-3.5 flex-wrap">
+                <h3 className="text-3xl sm:text-4xl lg:text-5xl font-display font-semibold text-text-primary">
                   {prayerSchedule.nextPrayerName}
                 </h3>
-                <span className="font-arabic text-2xl sm:text-3xl text-accent-gold font-bold" dir="rtl">
+                <span className="font-arabic text-3xl text-accent-gold font-bold" dir="rtl">
                   {prayerSchedule.nextArabicName}
                 </span>
-                <span className="text-base sm:text-lg font-bold text-accent-gold px-3 py-0.5 rounded-lg bg-accent-gold/15 border border-accent-gold/35">
+                <span className="font-ui text-lg font-semibold text-accent-gold tabular-nums">
                   at {formatTime(prayerSchedule.nextTargetTime)}
                 </span>
               </div>
 
-              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
+              <p className="text-base text-text-secondary leading-relaxed">
                 {prayerSchedule.totalHours > 0
                   ? `${prayerSchedule.totalHours} hour${prayerSchedule.totalHours > 1 ? 's' : ''} and ${prayerSchedule.totalMinutes} minute${prayerSchedule.totalMinutes !== 1 ? 's' : ''} remaining until ${prayerSchedule.nextPrayerName}`
                   : `${prayerSchedule.totalMinutes} minute${prayerSchedule.totalMinutes !== 1 ? 's' : ''} and ${prayerSchedule.totalSeconds}s remaining until ${prayerSchedule.nextPrayerName}`}
               </p>
 
-              {/* Quick actions row inside Hero */}
-              <div className="pt-2 flex items-center gap-2 flex-wrap">
+              <div className="pt-1 flex items-center gap-2.5 flex-wrap font-ui">
                 <button
                   onClick={() => setShowMosqueDrawer(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-bg-card hover:bg-bg-primary border border-[var(--border-subtle)] text-text-primary hover:text-accent-gold text-sm font-medium transition-colors cursor-pointer"
                 >
-                  <Building2 className="w-3.5 h-3.5 text-emerald-400" />
+                  <Building2 className="w-4 h-4 text-accent-gold" />
                   <span>Sync with Nearby Mosque</span>
                 </button>
                 <button
                   onClick={requestGeolocation}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-bg-primary/90 hover:bg-bg-primary border border-accent-gold/30 text-accent-gold text-xs font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-bg-card hover:bg-bg-primary border border-[var(--border-subtle)] text-accent-gold text-sm font-medium transition-colors cursor-pointer"
                 >
-                  <Navigation className="w-3.5 h-3.5" />
+                  <Navigation className="w-4 h-4" />
                   <span>Re-detect Location</span>
                 </button>
               </div>
             </div>
 
             {/* Right Column: Prominent Digital Countdown */}
-            <div className="flex flex-col items-start md:items-end justify-center space-y-2 bg-bg-primary/80 border border-accent-gold/35 rounded-2xl p-5 sm:px-7 shadow-inner">
-              <div className="text-xs uppercase tracking-wider text-accent-gold font-bold flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 animate-pulse text-accent-gold" />
-                <span>Remaining Time</span>
+            <div className="flex flex-col items-start md:items-end justify-center space-y-2 bg-bg-card border border-[var(--border-subtle)] rounded-xl p-5 sm:px-7">
+              <div className="font-ui text-xs text-text-muted font-medium">
+                Remaining Time
               </div>
-              <div className="text-3xl sm:text-4xl md:text-5xl font-mono font-bold tracking-tight text-accent-gold">
+              <div className="text-3xl sm:text-4xl lg:text-5xl font-ui font-bold tracking-tight text-accent-gold tabular-nums">
                 {prayerSchedule.countdownStr}
               </div>
-              <div className="text-xs text-text-muted flex items-center gap-2 flex-wrap">
-                <span>{syncedMosque ? `Mosque Calibrated` : `Via ${activeMethodName.split(' ')[0]}`}</span>
+              <div className="font-ui text-xs text-text-muted flex items-center gap-2 flex-wrap">
+                <span>{syncedMosque ? 'Mosque calibrated' : activeMethodName.split('(')[0].trim()}</span>
                 {Object.values(minuteOffsets).some((v) => v !== 0) && (
                   <span className="text-accent-gold">· Offsets active</span>
                 )}
@@ -1131,17 +1112,16 @@ export function PrayerTimesWidget() {
             </div>
           </div>
 
-          {/* Progress Bar indicating time passage to next prayer */}
-          <div className="mt-5 space-y-1.5">
-            <div className="w-full h-2.5 bg-bg-primary/90 rounded-full overflow-hidden border border-accent-gold/25">
+          <div className="mt-6 space-y-1.5 font-ui">
+            <div className="w-full h-2 bg-bg-card rounded-full overflow-hidden border border-[var(--border-subtle)]">
               <div
-                className="h-full bg-gradient-to-r from-accent-gold-dim via-accent-gold to-amber-300 transition-all duration-1000 ease-linear rounded-full"
+                className="h-full bg-accent-gold transition-all duration-1000 ease-linear rounded-full"
                 style={{ width: `${prayerSchedule.progressPercent}%` }}
               />
             </div>
-            <div className="flex justify-between text-xs text-text-muted font-mono">
+            <div className="flex justify-between text-xs text-text-muted tabular-nums">
               <span>Prayer window progress</span>
-              <span className="text-accent-gold font-bold">{prayerSchedule.progressPercent}%</span>
+              <span className="text-accent-gold font-semibold">{prayerSchedule.progressPercent}%</span>
             </div>
           </div>
         </div>
@@ -1149,7 +1129,7 @@ export function PrayerTimesWidget() {
 
       {/* Grid of All 5 Daily Prayers + Sunrise */}
       {prayerSchedule && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5 pt-1">
           {prayerSchedule.list.map((prayer) => {
             const isNext = prayer.name === prayerSchedule.nextPrayerName;
             const Icon = prayer.icon;
@@ -1158,37 +1138,32 @@ export function PrayerTimesWidget() {
             return (
               <div
                 key={prayer.name}
-                className={`relative rounded-xl p-3.5 flex flex-col justify-between transition-all duration-200 ${
+                className={`rounded-xl p-4 flex flex-col justify-between transition-colors border ${
                   isNext
-                    ? 'bg-accent-gold/20 border-2 border-accent-gold shadow-md shadow-accent-gold/15 scale-[1.02]'
+                    ? 'bg-accent-gold/15 border-accent-gold'
                     : isPast
-                    ? 'bg-bg-primary/60 border border-accent-gold/25 opacity-80'
-                    : 'bg-bg-card/90 border border-accent-gold/35 hover:border-accent-gold/60'
+                    ? 'bg-bg-inset/60 border-[var(--border-subtle)] opacity-75'
+                    : 'bg-bg-inset border-[var(--border-subtle)]'
                 }`}
               >
-                {/* Active / Next Badge */}
-                {isNext && (
-                  <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-accent-gold text-bg-primary font-bold text-[10px] uppercase tracking-wider shadow">
-                    Upcoming
-                  </span>
-                )}
-
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-text-secondary uppercase tracking-wider">
+                  <div className="flex items-center justify-between font-ui">
+                    <span className={`text-sm font-semibold ${isNext ? 'text-accent-gold' : 'text-text-primary'}`}>
                       {prayer.name}
                     </span>
                     <Icon className={`w-4 h-4 ${isNext ? 'text-accent-gold' : 'text-text-muted'}`} />
                   </div>
 
-                  <div className="text-[11px] text-text-muted">{prayer.subtitle}</div>
+                  <div className="font-ui text-xs text-text-muted">
+                    {isNext ? 'Upcoming' : prayer.subtitle}
+                  </div>
                 </div>
 
-                <div className="mt-3 pt-2 border-t border-accent-gold/20 flex items-baseline justify-between">
-                  <span className={`text-base font-bold font-mono ${isNext ? 'text-accent-gold' : 'text-text-primary'}`}>
+                <div className="mt-4 pt-2.5 border-t border-[var(--border-subtle)] flex items-baseline justify-between gap-2">
+                  <span className={`font-ui text-base font-bold tabular-nums ${isNext ? 'text-accent-gold' : 'text-text-primary'}`}>
                     {formatTime(prayer.time)}
                   </span>
-                  <span className="font-arabic text-sm text-accent-gold font-bold">
+                  <span className="font-arabic text-base text-accent-gold font-bold">
                     {prayer.arabic}
                   </span>
                 </div>

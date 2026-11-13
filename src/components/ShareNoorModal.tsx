@@ -66,32 +66,32 @@ export function ShareNoorModal({ isOpen, onClose }: ShareNoorModalProps) {
   const encodedUrl = encodeURIComponent(appUrl);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="relative w-full max-w-lg bg-bg-card rounded-2xl border border-accent-gold shadow-2xl p-6 sm:p-8 text-text-primary">
-        <CornerFlourishes size={16} opacity={0.7} />
+    <div className="fixed inset-0 z-50 bg-bg-primary/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto animate-in fade-in duration-200">
+      <div className="relative w-full max-w-lg bg-bg-card rounded-2xl border border-[var(--border-subtle)] shadow-2xl p-6 sm:p-8 text-text-primary">
+        <CornerFlourishes size={14} opacity={0.35} />
 
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute right-4 top-4 p-2 text-text-muted hover:text-accent-gold rounded-xl transition-colors hover:bg-bg-primary/50"
+          className="absolute right-4 top-4 p-2 text-text-muted hover:text-accent-gold rounded-xl transition-colors bg-bg-inset border border-[var(--border-subtle)] cursor-pointer"
           title="Close dialog"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Header */}
-        <div className="text-center space-y-2 mb-6">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold uppercase tracking-wider border border-accent-gold/30">
+        <div className="text-center space-y-2 mb-6 pr-6 pl-6">
+          <div className="inline-flex items-center gap-1.5 font-ui text-xs font-medium text-accent-gold">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Spread the Light</span>
           </div>
 
-          <h2 className="text-2xl sm:text-3xl font-bold font-serif text-text-primary tracking-tight">
+          <h2 className="text-2xl sm:text-3xl font-semibold font-display text-text-primary tracking-tight">
             Share Noor with Family & Friends
           </h2>
 
-          <p className="text-sm text-text-secondary leading-relaxed max-w-md mx-auto">
-            Invite your loved ones to reflect upon sacred Quranic words, explore prophetic history narratives, and calculate prayer times.
+          <p className="text-sm sm:text-base text-text-secondary leading-relaxed max-w-md mx-auto">
+            Invite your loved ones to read the Quran, listen to prophetic history, and follow local prayer times.
           </p>
         </div>
 
@@ -99,37 +99,37 @@ export function ShareNoorModal({ isOpen, onClose }: ShareNoorModalProps) {
         {typeof navigator !== 'undefined' && 'share' in navigator && (
           <button
             onClick={handleNativeShare}
-            className="w-full mb-4 py-3 px-4 rounded-xl bg-accent-gold hover:bg-accent-gold-dim text-bg-primary font-bold text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-md"
+            className="w-full mb-5 py-3 px-4 rounded-xl bg-accent-gold hover:bg-accent-gold-dim text-bg-primary font-ui font-semibold text-base transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
           >
             <Share2 className="w-4 h-4" />
-            <span>Open Phone Share Sheet</span>
+            <span>Open Share Sheet</span>
           </button>
         )}
 
         {/* Share Link Preview Box */}
         <div className="space-y-2 mb-6">
-          <label className="text-xs font-semibold uppercase tracking-wider text-accent-gold">
+          <label className="font-ui text-sm font-medium text-accent-gold block">
             Invitation Link
           </label>
-          <div className="flex items-center gap-2 p-1.5 bg-bg-primary rounded-xl border border-accent-gold/40">
+          <div className="flex items-center gap-2 p-1.5 bg-bg-inset rounded-xl border border-[var(--border-subtle)]">
             <input
               type="text"
               readOnly
               value={appUrl}
-              className="flex-1 bg-transparent px-3 text-xs sm:text-sm text-text-primary select-all focus:outline-none"
+              className="flex-1 bg-transparent px-3 font-ui text-sm text-text-primary select-all focus:outline-none"
             />
             <button
               onClick={handleCopyLink}
-              className={`px-4 py-2 rounded-lg font-bold text-xs uppercase tracking-wider transition-all flex items-center gap-1.5 shrink-0 ${
+              className={`px-4 py-2 rounded-lg font-ui font-semibold text-sm transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer ${
                 copied
-                  ? 'bg-emerald-900/80 text-emerald-300 border border-emerald-500/50'
+                  ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/40'
                   : 'bg-accent-gold hover:bg-accent-gold-dim text-bg-primary'
               }`}
             >
               {copied ? (
                 <>
                   <Check className="w-4 h-4" />
-                  <span>Copied!</span>
+                  <span>Copied</span>
                 </>
               ) : (
                 <>
@@ -140,15 +140,15 @@ export function ShareNoorModal({ isOpen, onClose }: ShareNoorModalProps) {
             </button>
           </div>
           {copied && (
-            <p className="text-xs text-accent-gold font-semibold text-center animate-in fade-in">
-              ✓ Link and invitation message copied to clipboard!
+            <p className="font-ui text-xs text-accent-gold font-medium text-center animate-in fade-in">
+              Link and invitation message copied to clipboard.
             </p>
           )}
         </div>
 
         {/* Quick Social & Messaging Channels */}
         <div className="space-y-2 mb-6">
-          <label className="text-xs font-semibold uppercase tracking-wider text-text-secondary">
+          <label className="font-ui text-sm font-medium text-text-secondary block">
             Send Directly Via
           </label>
           <div className="grid grid-cols-3 gap-2.5">
@@ -156,9 +156,9 @@ export function ShareNoorModal({ isOpen, onClose }: ShareNoorModalProps) {
               href={`https://api.whatsapp.com/send?text=${encodedMessage}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex flex-col items-center justify-center p-3 rounded-xl bg-bg-primary hover:bg-bg-primary/70 border border-accent-gold/30 hover:border-accent-gold text-xs font-semibold transition-all group"
+              className="flex flex-col items-center justify-center p-3.5 rounded-xl bg-bg-inset hover:border-accent-gold/60 border border-[var(--border-subtle)] font-ui text-sm font-medium transition-colors group"
             >
-              <MessageCircle className="w-5 h-5 text-emerald-400 group-hover:scale-110 transition-transform mb-1" />
+              <MessageCircle className="w-5 h-5 text-emerald-400 group-hover:scale-110 transition-transform mb-1.5" />
               <span>WhatsApp</span>
             </a>
 
@@ -166,17 +166,17 @@ export function ShareNoorModal({ isOpen, onClose }: ShareNoorModalProps) {
               href={`https://t.me/share/url?url=${encodedUrl}&text=${encodeURIComponent("I've been using Noor to connect more with my faith — try it:")}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex flex-col items-center justify-center p-3 rounded-xl bg-bg-primary hover:bg-bg-primary/70 border border-accent-gold/30 hover:border-accent-gold text-xs font-semibold transition-all group"
+              className="flex flex-col items-center justify-center p-3.5 rounded-xl bg-bg-inset hover:border-accent-gold/60 border border-[var(--border-subtle)] font-ui text-sm font-medium transition-colors group"
             >
-              <Send className="w-5 h-5 text-sky-400 group-hover:scale-110 transition-transform mb-1" />
+              <Send className="w-5 h-5 text-sky-400 group-hover:scale-110 transition-transform mb-1.5" />
               <span>Telegram</span>
             </a>
 
             <a
               href={`mailto:?subject=${encodeURIComponent('Try Noor — Sacred Islamic Companion')}&body=${encodedMessage}`}
-              className="flex flex-col items-center justify-center p-3 rounded-xl bg-bg-primary hover:bg-bg-primary/70 border border-accent-gold/30 hover:border-accent-gold text-xs font-semibold transition-all group"
+              className="flex flex-col items-center justify-center p-3.5 rounded-xl bg-bg-inset hover:border-accent-gold/60 border border-[var(--border-subtle)] font-ui text-sm font-medium transition-colors group"
             >
-              <ExternalLink className="w-5 h-5 text-accent-gold group-hover:scale-110 transition-transform mb-1" />
+              <ExternalLink className="w-5 h-5 text-accent-gold group-hover:scale-110 transition-transform mb-1.5" />
               <span>Email</span>
             </a>
           </div>
@@ -184,20 +184,20 @@ export function ShareNoorModal({ isOpen, onClose }: ShareNoorModalProps) {
 
         {/* PWA Install Banner */}
         {!isInstalled && (
-          <div className="pt-4 border-t border-accent-gold/25">
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-bg-primary border border-accent-gold/40">
+          <div className="pt-4 border-t border-[var(--border-subtle)]">
+            <div className="flex items-center justify-between gap-3 p-4 rounded-xl bg-bg-inset border border-[var(--border-subtle)]">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-bg-card border border-accent-gold text-accent-gold flex items-center justify-center font-bold text-lg shrink-0">
+                <div className="w-10 h-10 rounded-xl bg-bg-card border border-accent-gold/50 text-accent-gold flex items-center justify-center font-arabic font-bold text-xl shrink-0">
                   ن
                 </div>
                 <div>
-                  <h4 className="text-sm font-bold text-text-primary font-serif">
+                  <h4 className="text-base font-semibold text-text-primary font-display">
                     Install Noor on Device
                   </h4>
-                  <p className="text-xs text-text-secondary">
+                  <p className="text-sm text-text-secondary">
                     {isIOS
-                      ? 'Tap Share ⎋ and select "Add to Home Screen" ⊞'
-                      : 'Fast offline access and native fullscreen experience'}
+                      ? 'Tap Share and select "Add to Home Screen"'
+                      : 'Fast offline access and native reading mode'}
                   </p>
                 </div>
               </div>
@@ -205,15 +205,15 @@ export function ShareNoorModal({ isOpen, onClose }: ShareNoorModalProps) {
               {isInstallable && (
                 <button
                   onClick={install}
-                  className="px-3.5 py-2 rounded-lg bg-accent-gold hover:bg-accent-gold-dim text-bg-primary font-bold text-xs uppercase tracking-wider flex items-center gap-1.5 shrink-0 shadow-xs"
+                  className="px-4 py-2 rounded-lg bg-accent-gold hover:bg-accent-gold-dim text-bg-primary font-ui font-semibold text-sm flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5" />
+                  <Download className="w-4 h-4" />
                   <span>Install</span>
                 </button>
               )}
 
               {isIOS && (
-                <span className="text-xs font-semibold text-accent-gold px-2 py-1 rounded bg-accent-gold/15 border border-accent-gold/30 shrink-0">
+                <span className="font-ui text-xs font-medium text-accent-gold shrink-0">
                   iOS Safari
                 </span>
               )}

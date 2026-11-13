@@ -72,28 +72,28 @@ export function NotificationSettingsModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-fade-in">
-      <div className="relative w-full max-w-xl bg-bg-card rounded-3xl border border-accent-gold shadow-2xl p-5 sm:p-7 text-text-primary my-auto max-h-[92vh] flex flex-col">
-        <CornerFlourishes size={16} opacity={0.7} />
+    <div className="fixed inset-0 z-50 bg-bg-primary/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-fade-in">
+      <div className="relative w-full max-w-xl bg-bg-card rounded-2xl border border-[var(--border-subtle)] shadow-2xl p-6 sm:p-8 text-text-primary my-auto max-h-[92vh] flex flex-col">
+        <CornerFlourishes size={14} opacity={0.35} />
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 pb-4 border-b border-accent-gold/25 shrink-0">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold uppercase tracking-wider border border-accent-gold/30 mb-1.5">
+        <div className="flex items-start justify-between gap-4 pb-5 border-b border-[var(--border-subtle)] shrink-0">
+          <div className="space-y-1.5">
+            <div className="font-ui text-xs font-medium text-accent-gold flex items-center gap-1.5">
               <Smartphone className="w-3.5 h-3.5" />
-              <span>Native Phone Alerts</span>
+              <span>Device Notifications</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold font-serif text-text-primary tracking-tight">
+            <h2 className="text-2xl font-semibold font-display text-text-primary tracking-tight">
               Phone Push Notifications
             </h2>
-            <p className="text-xs sm:text-sm text-text-secondary mt-0.5">
-              Receive prayer times, Adhan alerts, and daily Quranic reflections directly on your phone's lock screen.
+            <p className="text-sm sm:text-base text-text-secondary">
+              Receive prayer times, Adhan alerts, and daily Quranic reflections directly on your device lock screen.
             </p>
           </div>
 
           <button
             onClick={closeModal}
-            className="p-2 rounded-xl text-text-muted hover:text-accent-gold border border-accent-gold/30 bg-bg-primary/50 transition-colors shrink-0"
+            className="p-2 rounded-xl text-text-muted hover:text-accent-gold border border-[var(--border-subtle)] bg-bg-inset transition-colors shrink-0 cursor-pointer"
             title="Close dialog"
           >
             <X className="w-5 h-5" />
@@ -101,17 +101,17 @@ export function NotificationSettingsModal() {
         </div>
 
         {/* Scrollable Body */}
-        <div className="py-4 overflow-y-auto space-y-4 flex-1 pr-1">
+        <div className="py-5 overflow-y-auto space-y-4 flex-1 pr-1">
           {/* Status Indicator Card */}
-          <div className="p-4 rounded-2xl bg-bg-primary/80 border border-accent-gold/35 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
+          <div className="p-4 sm:p-5 rounded-2xl bg-bg-inset border border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
               <div
-                className={`w-10 h-10 rounded-xl flex items-center justify-center border shadow-xs shrink-0 ${
+                className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${
                   isSubscribed && permission === 'granted'
-                    ? 'bg-emerald-950/70 border-emerald-500/60 text-emerald-400'
+                    ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-400'
                     : permission === 'denied'
-                    ? 'bg-rose-950/70 border-rose-500/60 text-rose-400'
-                    : 'bg-amber-950/70 border-amber-500/60 text-amber-400'
+                    ? 'bg-rose-950/60 border-rose-500/40 text-rose-400'
+                    : 'bg-amber-950/60 border-amber-500/40 text-amber-400'
                 }`}
               >
                 {isSubscribed && permission === 'granted' ? (
@@ -124,7 +124,7 @@ export function NotificationSettingsModal() {
               </div>
 
               <div>
-                <div className="text-sm font-bold text-text-primary flex items-center gap-2">
+                <div className="font-ui text-base font-semibold text-text-primary flex items-center gap-2 flex-wrap">
                   <span>
                     {isSubscribed && permission === 'granted'
                       ? 'Connected to Your Phone'
@@ -133,16 +133,16 @@ export function NotificationSettingsModal() {
                       : 'Not Yet Connected'}
                   </span>
                   <span
-                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
+                    className={`font-ui text-xs font-medium ${
                       isSubscribed && permission === 'granted'
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                        : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                        ? 'text-emerald-400'
+                        : 'text-accent-gold'
                     }`}
                   >
-                    {isSubscribed && permission === 'granted' ? 'Active' : 'Action Required'}
+                    · {isSubscribed && permission === 'granted' ? 'Active' : 'Action Required'}
                   </span>
                 </div>
-                <p className="text-xs text-text-secondary mt-0.5">
+                <p className="text-sm text-text-secondary mt-0.5">
                   {isSubscribed && permission === 'granted'
                     ? 'Alerts will be delivered directly to your device even when the app is closed.'
                     : permission === 'denied'
@@ -155,9 +155,9 @@ export function NotificationSettingsModal() {
             <button
               onClick={handleToggleEnable}
               disabled={isSubscribing || !isSupported}
-              className={`px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 shrink-0 shadow-xs ${
+              className={`px-4 py-2.5 rounded-xl font-ui font-semibold text-sm transition-colors flex items-center justify-center gap-2 shrink-0 cursor-pointer ${
                 isSubscribed
-                  ? 'bg-bg-card border border-accent-gold/40 text-text-secondary hover:text-text-primary hover:border-accent-gold'
+                  ? 'bg-bg-card border border-[var(--border-subtle)] text-text-secondary hover:text-text-primary hover:border-accent-gold/50'
                   : 'bg-accent-gold text-bg-primary hover:bg-accent-gold-dim'
               }`}
             >
@@ -171,7 +171,7 @@ export function NotificationSettingsModal() {
               ) : (
                 <>
                   <Bell className="w-4 h-4" />
-                  <span>Enable On My Phone</span>
+                  <span>Enable Alerts</span>
                 </>
               )}
             </button>
@@ -179,20 +179,20 @@ export function NotificationSettingsModal() {
 
           {/* Special Guidance for iOS / iPhone users */}
           {isIOS && !isStandalone && (
-            <div className="p-4 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-text-primary space-y-2 text-xs">
-              <div className="flex items-center gap-2 font-bold text-amber-300 uppercase tracking-wider">
+            <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-500/30 text-text-primary space-y-2 text-sm">
+              <div className="flex items-center gap-2 font-ui font-semibold text-amber-300">
                 <Smartphone className="w-4 h-4" />
                 <span>Notice for iPhone & iPad Users</span>
               </div>
               <p className="text-text-secondary leading-relaxed">
-                Apple requires web apps to be added to the Home Screen to receive native phone lock-screen push notifications.
+                Apple requires web apps to be added to the Home Screen to receive lock-screen push notifications.
               </p>
-              <div className="flex items-center gap-3 pt-1 text-text-primary font-medium">
-                <span className="flex items-center gap-1 bg-bg-card px-2 py-1 rounded-lg border border-accent-gold/30">
+              <div className="flex items-center gap-3 pt-1 font-ui text-xs text-text-primary font-medium flex-wrap">
+                <span className="flex items-center gap-1.5 bg-bg-card px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)]">
                   <Share className="w-3.5 h-3.5 text-accent-gold" /> 1. Tap Share
                 </span>
                 <span>→</span>
-                <span className="flex items-center gap-1 bg-bg-card px-2 py-1 rounded-lg border border-accent-gold/30">
+                <span className="flex items-center gap-1.5 bg-bg-card px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)]">
                   <PlusSquare className="w-3.5 h-3.5 text-accent-gold" /> 2. Add to Home Screen
                 </span>
               </div>
@@ -200,14 +200,14 @@ export function NotificationSettingsModal() {
           )}
 
           {/* Test Notification Trigger */}
-          <div className="p-4 rounded-2xl bg-bg-primary/50 border border-accent-gold/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <span className="text-xs font-bold uppercase tracking-wider text-accent-gold flex items-center gap-1.5">
-                <Send className="w-3.5 h-3.5" />
-                <span>Test Phone Delivery</span>
+          <div className="p-4 sm:p-5 rounded-2xl bg-bg-inset border border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <span className="font-ui text-sm font-semibold text-accent-gold flex items-center gap-1.5">
+                <Send className="w-4 h-4" />
+                <span>Test Delivery</span>
               </span>
-              <p className="text-xs text-text-secondary">
-                Send an immediate test alert to see how it appears on your lock screen and banner.
+              <p className="text-sm text-text-secondary">
+                Send an immediate test alert to verify lock-screen notifications.
               </p>
             </div>
 
@@ -215,17 +215,17 @@ export function NotificationSettingsModal() {
               <button
                 onClick={handleSendTest}
                 disabled={isSendingTest}
-                className="px-4 py-2 rounded-xl bg-accent-gold/20 hover:bg-accent-gold/30 text-accent-gold border border-accent-gold/45 text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shrink-0"
+                className="px-4 py-2 rounded-xl bg-accent-gold/15 hover:bg-accent-gold/25 text-accent-gold border border-accent-gold/35 font-ui text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
               >
                 {isSendingTest ? (
                   <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Dispatching...</span>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Sending...</span>
                   </>
                 ) : (
                   <>
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Send Test Alert</span>
+                    <Send className="w-4 h-4" />
+                    <span>Send Test</span>
                   </>
                 )}
               </button>
@@ -242,44 +242,42 @@ export function NotificationSettingsModal() {
                     });
                     const data = await res.json();
                     if (data.success) {
-                      setTestResult(`Sent Ayah reminder to ${data.count} device(s) successfully! Check your phone lock screen.`);
+                      setTestResult(`Sent Ayah reminder to ${data.count} device(s) successfully.`);
                     } else {
-                      setTestResult('No subscribed device found. Please tap "Enable On My Phone" first.');
+                      setTestResult('No subscribed device found. Enable alerts first.');
                     }
                   } catch {
-                    setTestResult('Failed to trigger broadcast.');
+                    setTestResult('Failed to trigger reminder.');
                   } finally {
                     setIsSendingTest(false);
                   }
                 }}
                 disabled={isSendingTest}
-                className="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-xs font-bold uppercase tracking-wider transition-all flex items-center justify-center gap-1.5 shrink-0"
+                className="px-3.5 py-2 rounded-xl bg-bg-card hover:border-accent-gold text-text-primary border border-[var(--border-subtle)] font-ui text-sm font-medium transition-colors flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
                 title="Send today's Ayah devotional reminder to all subscribed devices"
               >
-                <Sun className="w-3.5 h-3.5 text-emerald-300" />
+                <Sun className="w-4 h-4 text-accent-gold" />
                 <span>Send Ayah Now</span>
               </button>
             </div>
           </div>
 
-          {/* Autonomous 24/7 Server Dispatcher Status */}
-          <div className="p-3 rounded-2xl bg-emerald-950/40 border border-emerald-500/30 text-xs flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              <div>
-                <span className="font-bold text-emerald-300 uppercase tracking-wider block">
-                  Autonomous 24/7 Server Dispatcher Active
-                </span>
-                <span className="text-text-secondary text-[11px]">
-                  Checks schedule every 60s & delivers Web Push reminders directly to your lock screen even when Noor is closed.
-                </span>
-              </div>
+          {/* Background Schedule Info */}
+          <div className="p-4 rounded-2xl bg-bg-inset border border-[var(--border-subtle)] text-sm flex items-start gap-3">
+            <ShieldCheck className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-ui font-semibold text-text-primary block">
+                Background Schedule Active
+              </span>
+              <span className="text-text-secondary text-sm">
+                Delivers scheduled Web Push reminders to subscribed devices even when Noor is closed.
+              </span>
             </div>
           </div>
 
           {/* Test Status Banner */}
           {(testResult || lastTestStatus) && (
-            <div className="p-3 rounded-xl bg-accent-gold/15 border border-accent-gold/35 text-xs text-text-primary flex items-start gap-2 animate-in fade-in">
+            <div className="p-3.5 rounded-xl bg-accent-gold/10 border border-accent-gold/30 text-sm text-text-primary flex items-start gap-2.5 animate-in fade-in">
               <Sparkles className="w-4 h-4 text-accent-gold shrink-0 mt-0.5" />
               <span>{testResult || lastTestStatus}</span>
             </div>

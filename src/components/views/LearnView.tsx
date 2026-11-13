@@ -2,12 +2,9 @@ import { useState } from 'react';
 import {
   Volume2,
   BookOpen,
-  CheckCircle2,
   Sparkles,
   Search,
   Check,
-  HeartHandshake,
-  Layers,
 } from 'lucide-react';
 import {
   lessons,
@@ -15,9 +12,6 @@ import {
   arabicVowels,
   glossary,
   dailyDuas,
-  type ArabicLetter,
-  type ArabicVowel,
-  type DailyDua,
 } from '@/lib/content';
 import { tajweedStyles, tajweedOrder } from '@/lib/tajweed';
 import { useNoor } from '@/context/NoorContext';
@@ -34,11 +28,9 @@ export function LearnView() {
   const [duaCategory, setDuaCategory] = useState<string>('All');
   const [playingAudioKey, setPlayingAudioKey] = useState<string | null>(null);
 
-  // Play audio pronunciation for Arabic text using browser SpeechSynthesis or resonant chime fallback
   const playArabicAudio = (key: string, arabicText: string) => {
     setPlayingAudioKey(key);
     try {
-      // Immediate gentle audio tone feedback
       try {
         const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
         if (AudioCtx) {
@@ -46,7 +38,7 @@ export function LearnView() {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();
           osc.type = 'sine';
-          osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5 bright chime
+          osc.frequency.setValueAtTime(523.25, ctx.currentTime);
           gain.gain.setValueAtTime(0.12, ctx.currentTime);
           gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
           osc.connect(gain);
@@ -109,77 +101,71 @@ export function LearnView() {
   });
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto pb-14 text-text-primary">
-      {/* Header */}
+    <div className="space-y-9 max-w-6xl mx-auto pb-14 text-text-primary">
       <div>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-text-primary tracking-tight font-serif">
+        <h2 className="text-2xl sm:text-3xl font-display font-semibold text-text-primary">
           Arabic Learning Track (مسار لغة القرآن)
-        </h1>
-        <p className="text-text-secondary text-sm sm:text-base mt-1">
-          Complete, systematic curriculum from all 28 letters and short vowels to Tajweed sciences and high-frequency Quranic roots.
+        </h2>
+        <p className="text-text-secondary text-base sm:text-lg mt-1">
+          A clear progression from all 28 Arabic letters and vowels to Tajweed rules, spiritual roots, and daily Du’as.
         </p>
       </div>
 
-      {/* Structured Curriculum Progress Cards */}
-      <div className="space-y-3.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-xs sm:text-sm font-bold text-accent-gold uppercase tracking-wider">
-            Curriculum Lessons ({completedLessons.length}/{lessons.length} Completed)
-          </h2>
-          <span className="text-xs sm:text-sm text-accent-gold font-bold uppercase tracking-wider">
-            {Math.round((completedLessons.length / lessons.length) * 100)}% Complete
+      {/* Curriculum Lessons */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between font-ui text-sm">
+          <span className="font-semibold text-accent-gold tabular-nums">
+            Curriculum Lessons ({completedLessons.length}/{lessons.length} completed)
+          </span>
+          <span className="font-semibold text-accent-gold tabular-nums">
+            {Math.round((completedLessons.length / lessons.length) * 100)}%
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {lessons.map((lesson) => {
             const isDone = isLessonCompleted(lesson.id);
             return (
               <OrnamentedCard
                 key={lesson.id}
                 onClick={() => setSelectedLessonId(lesson.id)}
-                className={`p-5 flex items-center justify-between gap-4 transition-all cursor-pointer ${
-                  isDone
-                    ? 'border-accent-gold bg-accent-gold/15'
-                    : 'border-accent-gold/40 hover:border-accent-gold'
+                className={`p-5 sm:p-6 flex items-center justify-between gap-4 cursor-pointer ${
+                  isDone ? 'border-accent-gold bg-accent-gold/10' : ''
                 }`}
               >
-                <div className="flex items-center gap-3.5">
+                <div className="flex items-center gap-4">
                   <div
                     className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
                       isDone
-                        ? 'bg-accent-gold text-bg-primary border-accent-gold font-bold'
-                        : 'bg-bg-primary text-accent-gold border-accent-gold/45'
+                        ? 'bg-accent-gold text-bg-primary border-accent-gold'
+                        : 'bg-bg-inset text-accent-gold border-[var(--border-subtle)]'
                     }`}
                   >
                     {isDone ? <Check className="w-5 h-5" /> : <BookOpen className="w-5 h-5" />}
                   </div>
                   <div>
-                    <h3 className="font-bold text-base text-text-primary group-hover:text-accent-gold transition-colors">
+                    <h3 className="font-display font-semibold text-xl text-text-primary">
                       {lesson.title}
                     </h3>
-                    <p className="text-sm text-text-secondary mt-0.5">{lesson.subtitle}</p>
-                    <span className="inline-block mt-1 text-[11px] text-accent-gold underline uppercase font-semibold">
-                      Click to study lesson →
-                    </span>
+                    <p className="text-base text-text-secondary mt-0.5">{lesson.subtitle}</p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2.5 shrink-0">
-                  <span className="text-xs text-accent-gold font-mono font-medium">{lesson.duration}</span>
+                <div className="flex items-center gap-3 shrink-0 font-ui">
+                  <span className="text-sm text-text-muted tabular-nums">{lesson.duration}</span>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       toggleLesson(lesson.id);
                     }}
                     title={isDone ? 'Mark as incomplete' : 'Mark as complete'}
-                    className={`w-6 h-6 rounded-full border flex items-center justify-center transition-all ${
+                    className={`w-7 h-7 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
                       isDone
-                        ? 'bg-accent-gold border-accent-gold text-bg-primary font-bold shadow-xs'
-                        : 'border-accent-gold/45 bg-bg-primary hover:border-accent-gold'
+                        ? 'bg-accent-gold border-accent-gold text-bg-primary'
+                        : 'border-[var(--border-subtle)] bg-bg-inset hover:border-accent-gold'
                     }`}
                   >
-                    {isDone && <Check className="w-3.5 h-3.5" />}
+                    {isDone && <Check className="w-4 h-4" />}
                   </button>
                 </div>
               </OrnamentedCard>
@@ -188,82 +174,53 @@ export function LearnView() {
         </div>
       </div>
 
-      {/* Tabs: Alphabet, Vowels, Tajweed, Glossary, Duas */}
-      <div className="space-y-6 pt-4 border-t border-accent-gold/25">
-        <div className="flex flex-wrap items-center gap-2 bg-bg-card/90 border border-accent-gold/35 p-1.5 rounded-2xl w-full">
-          <button
-            onClick={() => setActiveTab('alphabet')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all uppercase tracking-wider ${
-              activeTab === 'alphabet'
-                ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/50 shadow-xs'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            All 28 Letters ({arabicAlphabet.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('vowels')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all uppercase tracking-wider ${
-              activeTab === 'vowels'
-                ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/50 shadow-xs'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            Vowels & Harakāt ({arabicVowels.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('tajweed')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all uppercase tracking-wider ${
-              activeTab === 'tajweed'
-                ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/50 shadow-xs'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            Tajweed Essentials
-          </button>
-          <button
-            onClick={() => setActiveTab('glossary')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all uppercase tracking-wider ${
-              activeTab === 'glossary'
-                ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/50 shadow-xs'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            Spiritual Words ({glossary.length})
-          </button>
-          <button
-            onClick={() => setActiveTab('duas')}
-            className={`px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all uppercase tracking-wider ${
-              activeTab === 'duas'
-                ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/50 shadow-xs'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            Daily Duas ({dailyDuas.length})
-          </button>
+      {/* Sub-navigation Tabs */}
+      <div className="space-y-6 pt-4 border-t border-[var(--border-subtle)]">
+        <div className="flex flex-wrap items-center gap-1.5 bg-bg-card border border-[var(--border-subtle)] p-1.5 rounded-xl font-ui text-sm">
+          {(
+            [
+              { id: 'alphabet', label: `28 Letters (${arabicAlphabet.length})` },
+              { id: 'vowels', label: `Vowels (${arabicVowels.length})` },
+              { id: 'tajweed', label: 'Tajweed Essentials' },
+              { id: 'glossary', label: `Root Glossary (${glossary.length})` },
+              { id: 'duas', label: `Daily Du’as (${dailyDuas.length})` },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setActiveTab(t.id)}
+              className={`px-4 py-2 rounded-lg font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === t.id
+                  ? 'bg-accent-gold text-bg-primary font-semibold'
+                  : 'text-text-secondary hover:text-text-primary'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
 
-        {/* Tab 1: Alphabet with Pronunciation */}
+        {/* Alphabet */}
         {activeTab === 'alphabet' && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-text-primary font-serif">
-                  Complete Arabic Alphabet (حروف الهجاء الثمانية والعشرون)
+                <h3 className="text-2xl font-display font-semibold text-text-primary">
+                  Arabic Alphabet (حروف الهجاء)
                 </h3>
-                <p className="text-sm text-text-secondary mt-0.5">
-                  All 28 letters with anatomical articulation points (Makhārij), phonetics, and authentic vocal pronunciation.
+                <p className="text-base text-text-secondary mt-0.5">
+                  Tap any letter to hear pronunciation and inspect articulation points (Makhārij).
                 </p>
               </div>
 
-              <div className="relative w-full sm:w-64">
-                <Search className="w-4 h-4 text-accent-gold/70 absolute left-3 top-1/2 -translate-y-1/2" />
+              <div className="relative w-full sm:w-64 font-ui">
+                <Search className="w-4 h-4 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={letterSearch}
                   onChange={(e) => setLetterSearch(e.target.value)}
                   placeholder="Filter letters..."
-                  className="w-full bg-bg-card border border-accent-gold/45 rounded-xl pl-9 pr-3 py-2 text-xs sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
+                  className="w-full bg-bg-card border border-[var(--border-subtle)] rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
                 />
               </div>
             </div>
@@ -275,33 +232,32 @@ export function LearnView() {
                   <OrnamentedCard
                     key={letter.name}
                     onClick={() => playArabicAudio(`letter-${letter.name}`, letter.arabic)}
-                    className={`p-5 text-center cursor-pointer transition-all hover:scale-102 ${
-                      isPlaying
-                        ? 'border-accent-gold bg-accent-gold/20 shadow-md ring-1 ring-accent-gold'
-                        : 'border-accent-gold/40 hover:border-accent-gold'
+                    className={`p-5 text-center cursor-pointer ${
+                      isPlaying ? 'border-accent-gold bg-accent-gold/10' : ''
                     }`}
                   >
-                    <div className="font-arabic text-4xl sm:text-5xl text-accent-gold mb-2 font-bold select-none leading-tight">
+                    <div className="font-arabic text-5xl text-accent-gold mb-2 font-bold select-none leading-tight">
                       {letter.arabic}
                     </div>
-                    <div className="flex items-center justify-center gap-1.5 text-sm font-bold text-text-primary">
+                    <div className="flex items-center justify-center gap-2 text-lg font-display font-semibold text-text-primary">
                       <span>{letter.name}</span>
-                      <Volume2 className={`w-4 h-4 ${isPlaying ? 'text-accent-gold animate-pulse' : 'text-accent-gold-dim'}`} />
+                      <Volume2 className="w-4 h-4 text-accent-gold" />
                     </div>
-                    <div className="text-xs text-text-secondary mt-0.5 font-mono">
+                    <div className="font-ui text-sm text-text-secondary mt-0.5">
                       /{letter.transliteration}/
                     </div>
                     {letter.makhraj && (
-                      <div className="mt-1 text-[11px] text-accent-gold font-medium truncate">
+                      <div className="mt-1 font-ui text-xs text-accent-gold truncate">
                         {letter.makhraj}
                       </div>
                     )}
-                    <div className="mt-3 pt-2.5 border-t border-accent-gold/20 text-xs">
-                      <div className="text-accent-gold text-[10px] uppercase tracking-wider font-semibold">Example Word</div>
-                      <div className="font-arabic text-xl text-accent-gold font-bold mt-0.5">
+                    <div className="mt-3 pt-3 border-t border-[var(--border-subtle)]">
+                      <div className="font-arabic text-2xl text-accent-gold font-bold">
                         {letter.exampleWord}
                       </div>
-                      <div className="text-xs text-text-secondary mt-0.5">"{letter.exampleMeaning}"</div>
+                      <div className="text-sm text-text-secondary mt-0.5">
+                        “{letter.exampleMeaning}”
+                      </div>
                     </div>
                   </OrnamentedCard>
                 );
@@ -310,15 +266,15 @@ export function LearnView() {
           </div>
         )}
 
-        {/* Tab 2: Vowels & Harakat */}
+        {/* Vowels */}
         {activeTab === 'vowels' && (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div>
-              <h3 className="text-lg font-bold text-text-primary font-serif">
-                Harakāt & Short Vowels (الحركات وعلامات التشكيل)
+              <h3 className="text-2xl font-display font-semibold text-text-primary">
+                Harakāt & Short Vowels
               </h3>
-              <p className="text-sm text-text-secondary mt-0.5">
-                Vowel marks and diacritics that determine correct Quranic vocalization and grammar.
+              <p className="text-base text-text-secondary mt-0.5">
+                Vowel markings that guide accurate Quranic reading and grammar.
               </p>
             </div>
 
@@ -329,31 +285,30 @@ export function LearnView() {
                   <OrnamentedCard
                     key={vowel.name}
                     onClick={() => playArabicAudio(`vowel-${vowel.name}`, vowel.example)}
-                    className={`p-5 text-center cursor-pointer transition-all hover:scale-102 ${
-                      isPlaying
-                        ? 'border-accent-gold bg-accent-gold/20 shadow-md ring-1 ring-accent-gold'
-                        : 'border-accent-gold/40 hover:border-accent-gold'
+                    className={`p-5 text-center cursor-pointer ${
+                      isPlaying ? 'border-accent-gold bg-accent-gold/10' : ''
                     }`}
                   >
                     <div className="font-arabic text-5xl text-accent-gold mb-2 font-bold select-none">
                       {vowel.arabicSymbol}
                     </div>
-                    <div className="flex items-center justify-center gap-1.5 text-base font-bold text-text-primary">
+                    <div className="flex items-center justify-center gap-2 text-lg font-display font-semibold text-text-primary">
                       <span>{vowel.name}</span>
-                      <Volume2 className={`w-4 h-4 ${isPlaying ? 'text-accent-gold animate-pulse' : 'text-accent-gold-dim'}`} />
+                      <Volume2 className="w-4 h-4 text-accent-gold" />
                     </div>
-                    <div className="text-xs text-accent-gold font-mono mt-1 font-semibold">
+                    <div className="font-ui text-sm text-accent-gold font-medium mt-1">
                       {vowel.sound}
                     </div>
-                    <p className="text-xs text-text-secondary mt-2 leading-relaxed">
+                    <p className="text-sm text-text-secondary mt-2 leading-relaxed">
                       {vowel.description}
                     </p>
-                    <div className="mt-3.5 pt-3 border-t border-accent-gold/20 text-xs">
-                      <div className="text-[10px] text-accent-gold uppercase tracking-wider font-semibold">In Practice</div>
-                      <div className="font-arabic text-lg text-accent-gold font-bold mt-0.5">
+                    <div className="mt-4 pt-3 border-t border-[var(--border-subtle)]">
+                      <div className="font-arabic text-2xl text-accent-gold font-bold">
                         {vowel.example}
                       </div>
-                      <div className="text-xs text-text-secondary mt-0.5">"{vowel.exampleMeaning}"</div>
+                      <div className="text-sm text-text-secondary mt-0.5">
+                        “{vowel.exampleMeaning}”
+                      </div>
                     </div>
                   </OrnamentedCard>
                 );
@@ -362,18 +317,18 @@ export function LearnView() {
           </div>
         )}
 
-        {/* Tab 3: Tajweed Essentials */}
+        {/* Tajweed */}
         {activeTab === 'tajweed' && (
           <div className="space-y-6">
-            <OrnamentedCard className="p-6 sm:p-8 space-y-3">
-              <span className="text-xs sm:text-sm font-bold uppercase tracking-wider text-accent-gold block">
-                The Science of Tajweed (علم التجويد)
+            <OrnamentedCard className="p-7 space-y-3">
+              <span className="font-ui text-sm font-medium text-accent-gold block">
+                Science of Tajweed (علم التجويد)
               </span>
-              <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-text-primary font-serif">
-                Why Pronunciation is an Act of Love
+              <h3 className="text-2xl font-display font-semibold text-text-primary">
+                Reciting Every Letter with Precision
               </h3>
-              <p className="text-sm sm:text-base text-text-secondary leading-relaxed max-w-2xl">
-                Tajweed comes from the root J-W-D meaning "to beautify and make excellent." It ensures that every letter is given its due right from its anatomical point of articulation without excess or deficiency.
+              <p className="text-base sm:text-lg text-text-secondary leading-relaxed max-w-3xl">
+                Tajweed ensures every letter of revelation is articulated from its proper origin with clarity, calm rhythm, and beauty.
               </p>
             </OrnamentedCard>
 
@@ -381,28 +336,29 @@ export function LearnView() {
               {tajweedOrder.map((ruleKey) => {
                 const style = tajweedStyles[ruleKey];
                 return (
-                  <OrnamentedCard
-                    key={ruleKey}
-                    className="p-6 space-y-3.5"
-                  >
-                    <div className="flex items-center justify-between pb-3 border-b border-accent-gold/25">
-                      <div className="flex items-center gap-2.5">
+                  <OrnamentedCard key={ruleKey} className="p-6 space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+                      <div className="flex items-center gap-3">
                         <span
                           className="w-4 h-4 rounded-full"
                           style={{ backgroundColor: style.color }}
                         />
-                        <h4 className="font-bold text-text-primary text-lg font-serif">{style.label}</h4>
+                        <h4 className="font-display font-semibold text-text-primary text-xl">
+                          {style.label}
+                        </h4>
                       </div>
                       <span className="font-arabic text-2xl font-bold" style={{ color: style.color }}>
                         {style.arabicName}
                       </span>
                     </div>
 
-                    <BorderedSubPanel className="text-sm font-semibold text-text-primary p-3.5">
+                    <BorderedSubPanel className="text-base font-medium text-text-primary">
                       Rule: {style.ruleTip}
                     </BorderedSubPanel>
 
-                    <p className="text-sm text-text-secondary leading-relaxed">{style.description}</p>
+                    <p className="text-base text-text-secondary leading-relaxed">
+                      {style.description}
+                    </p>
                   </OrnamentedCard>
                 );
               })}
@@ -410,27 +366,27 @@ export function LearnView() {
           </div>
         )}
 
-        {/* Tab 4: Glossary of Untranslatable Spiritual Words */}
+        {/* Glossary */}
         {activeTab === 'glossary' && (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-text-primary font-serif">
+                <h3 className="text-2xl font-display font-semibold text-text-primary">
                   Quranic Words That Carry Worlds ({filteredGlossary.length})
                 </h3>
-                <p className="text-sm text-text-secondary mt-0.5">
-                  High-frequency Quranic terms and 3-letter roots with profound spiritual depth.
+                <p className="text-base text-text-secondary mt-0.5">
+                  Core Quranic terms and three-letter Arabic roots.
                 </p>
               </div>
 
-              <div className="relative w-full sm:w-72">
-                <Search className="w-5 h-5 text-accent-gold/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <div className="relative w-full sm:w-72 font-ui">
+                <Search className="w-5 h-5 text-text-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={glossarySearch}
                   onChange={(e) => setGlossarySearch(e.target.value)}
                   placeholder="Filter glossary..."
-                  className="w-full bg-bg-card border border-accent-gold/45 rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
+                  className="w-full bg-bg-card border border-[var(--border-subtle)] rounded-xl pl-11 pr-3.5 py-2.5 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
                 />
               </div>
             </div>
@@ -441,39 +397,45 @@ export function LearnView() {
                 return (
                   <OrnamentedCard
                     key={word.transliteration}
-                    className="p-6 space-y-3.5 cursor-pointer"
+                    className={`p-6 space-y-4 cursor-pointer ${
+                      isPlaying ? 'border-accent-gold bg-accent-gold/10' : ''
+                    }`}
                     onClick={() => playArabicAudio(`glossary-${word.transliteration}`, word.arabic)}
                   >
-                    <div className="flex items-center justify-between pb-3 border-b border-accent-gold/25">
+                    <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
                       <div>
                         <div className="flex items-center gap-2">
-                          <h4 className="font-bold text-text-primary text-xl font-serif">{word.transliteration}</h4>
-                          <Volume2 className={`w-4 h-4 ${isPlaying ? 'text-accent-gold animate-pulse' : 'text-accent-gold-dim'}`} />
+                          <h4 className="font-display font-semibold text-text-primary text-2xl">
+                            {word.transliteration}
+                          </h4>
+                          <Volume2 className="w-4 h-4 text-accent-gold" />
                         </div>
-                        <div className="text-xs font-mono text-accent-gold font-semibold mt-0.5">
+                        <div className="font-ui text-sm text-accent-gold font-medium mt-0.5">
                           Root: {word.root}
                         </div>
                       </div>
-                      <span className="font-arabic text-3xl sm:text-4xl text-accent-gold font-bold">
+                      <span className="font-arabic text-4xl text-accent-gold font-bold">
                         {word.arabic}
                       </span>
                     </div>
 
                     <div>
-                      <span className="text-xs font-bold text-accent-gold uppercase tracking-wider block mb-1">
+                      <span className="font-ui text-sm font-semibold text-accent-gold block mb-1">
                         Direct Meaning
                       </span>
-                      <p className="text-base font-semibold text-text-primary">{word.meaning}</p>
+                      <p className="text-lg font-medium text-text-primary">{word.meaning}</p>
                     </div>
 
                     <div>
-                      <span className="text-xs font-bold text-accent-gold uppercase tracking-wider block mb-1">
-                        Deeper Theological Essence
+                      <span className="font-ui text-sm font-semibold text-accent-gold block mb-1">
+                        Spiritual Essence
                       </span>
-                      <p className="text-sm text-text-secondary leading-relaxed">{word.deepExplanation}</p>
+                      <p className="text-base text-text-secondary leading-relaxed">
+                        {word.deepExplanation}
+                      </p>
                     </div>
 
-                    <BorderedSubPanel className="pt-2 text-xs sm:text-sm text-text-secondary p-3 flex items-start gap-2 font-medium">
+                    <BorderedSubPanel className="text-sm text-text-secondary flex items-start gap-2">
                       <Sparkles className="w-4 h-4 text-accent-gold shrink-0 mt-0.5" />
                       <span>{word.quranicOccurrence}</span>
                     </BorderedSubPanel>
@@ -484,28 +446,36 @@ export function LearnView() {
           </div>
         )}
 
-        {/* Tab 5: Daily Duas */}
+        {/* Daily Duas */}
         {activeTab === 'duas' && (
           <div className="space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-lg font-bold text-text-primary font-serif">
-                  Prophetic & Quranic Duas (الأدعية المأثورة)
+                <h3 className="text-2xl font-display font-semibold text-text-primary">
+                  Prophetic & Quranic Du’as
                 </h3>
-                <p className="text-sm text-text-secondary mt-0.5">
-                  Essential supplications with authentic references, word-by-word transliteration, and spiritual benefits.
+                <p className="text-base text-text-secondary mt-0.5">
+                  Authentic supplications with clear Arabic, transliteration, and spoken narration.
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
-                {(['All', 'Peace & Forgiveness', 'Guidance & Knowledge', 'Protection & Ease', 'Morning & Evening'] as const).map((cat) => (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 font-ui text-sm">
+                {(
+                  [
+                    'All',
+                    'Peace & Forgiveness',
+                    'Guidance & Knowledge',
+                    'Protection & Ease',
+                    'Morning & Evening',
+                  ] as const
+                ).map((cat) => (
                   <button
                     key={cat}
                     onClick={() => setDuaCategory(cat)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all uppercase tracking-wider ${
+                    className={`px-3.5 py-1.5 rounded-lg font-medium whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                       duaCategory === cat
-                        ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/50'
-                        : 'text-text-secondary hover:text-text-primary'
+                        ? 'bg-accent-gold text-bg-primary font-semibold'
+                        : 'bg-bg-card border border-[var(--border-subtle)] text-text-secondary hover:text-text-primary'
                     }`}
                   >
                     {cat}
@@ -518,16 +488,15 @@ export function LearnView() {
               {filteredDuas.map((dua) => {
                 const isPlaying = playingAudioKey === `dua-${dua.id}`;
                 return (
-                  <OrnamentedCard
-                    key={dua.id}
-                    className="p-6 space-y-4"
-                  >
-                    <div className="flex items-center justify-between pb-3 border-b border-accent-gold/25">
+                  <OrnamentedCard key={dua.id} className="p-6 space-y-4">
+                    <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)] gap-3">
                       <div>
-                        <span className="text-[11px] text-accent-gold font-semibold uppercase tracking-wider block">
+                        <span className="font-ui text-xs text-accent-gold font-medium block">
                           {dua.category}
                         </span>
-                        <h4 className="font-bold text-text-primary text-lg font-serif mt-0.5">{dua.title}</h4>
+                        <h4 className="font-display font-semibold text-text-primary text-xl mt-0.5">
+                          {dua.title}
+                        </h4>
                       </div>
                       <button
                         onClick={() => {
@@ -544,40 +513,40 @@ export function LearnView() {
                                 translation: dua.translation,
                                 title: dua.title,
                               },
-                              (isPlaying) => {
-                                if (!isPlaying) setPlayingAudioKey(null);
+                              (playing) => {
+                                if (!playing) setPlayingAudioKey(null);
                               }
                             );
                           }
                         }}
-                        className={`p-2.5 rounded-xl border transition-all ${
+                        className={`p-3 rounded-xl border transition-colors cursor-pointer shrink-0 ${
                           isPlaying
-                            ? 'bg-accent-gold text-bg-primary border-accent-gold shadow-md'
-                            : 'bg-bg-primary text-accent-gold border-accent-gold/40 hover:border-accent-gold'
+                            ? 'bg-accent-gold text-bg-primary border-accent-gold'
+                            : 'bg-bg-inset text-accent-gold border-[var(--border-subtle)] hover:border-accent-gold'
                         }`}
-                        title="Listen to Du'a narration with sacred chime"
+                        title="Listen to Du'a narration"
                       >
-                        <Volume2 className={`w-5 h-5 ${isPlaying ? 'animate-pulse' : ''}`} />
+                        <Volume2 className="w-5 h-5" />
                       </button>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-bg-primary/80 border border-accent-gold/25 text-right">
-                      <p className="font-arabic text-xl sm:text-2xl text-accent-gold font-bold leading-loose">
+                    <div className="p-4 rounded-xl bg-bg-inset border border-[var(--border-subtle)] text-right">
+                      <p className="font-arabic text-2xl sm:text-3xl text-accent-gold font-bold leading-[2.2]" dir="rtl">
                         {dua.arabic}
                       </p>
                     </div>
 
-                    <div className="space-y-1.5 text-xs sm:text-sm">
-                      <div className="text-accent-gold font-mono font-medium">
+                    <div className="space-y-2">
+                      <div className="text-base text-accent-gold font-editorial italic">
                         {dua.transliteration}
                       </div>
-                      <div className="text-text-primary font-semibold leading-relaxed">
-                        "{dua.translation}"
+                      <div className="text-base sm:text-lg text-text-primary leading-relaxed">
+                        “{dua.translation}”
                       </div>
                     </div>
 
-                    <BorderedSubPanel className="text-xs text-text-secondary p-3 flex flex-col gap-1">
-                      <div className="text-accent-gold font-semibold">Source: {dua.source}</div>
+                    <BorderedSubPanel className="text-sm text-text-secondary space-y-1">
+                      <div className="font-ui text-accent-gold font-semibold">Source: {dua.source}</div>
                       <div>{dua.benefit}</div>
                     </BorderedSubPanel>
                   </OrnamentedCard>
@@ -590,7 +559,6 @@ export function LearnView() {
 
       <SectionDivider />
 
-      {/* Lesson Detail Modal */}
       {selectedLessonId && (
         <LessonDetailModal
           lessonId={selectedLessonId}

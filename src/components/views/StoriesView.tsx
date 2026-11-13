@@ -8,16 +8,15 @@ import {
   ExternalLink,
   Quote,
   Compass,
-  CheckCircle2,
   Calendar,
   Layers,
   ChevronRight,
   Share2,
 } from 'lucide-react';
-import { prophetStories, type ProphetStory, type QuranEvidenceItem } from '@/lib/storiesData';
+import { prophetStories, type QuranEvidenceItem } from '@/lib/storiesData';
 import { surahs, type Surah } from '@/lib/content';
 import { StoryAudioPlayer } from '../StoryAudioPlayer';
-import { OrnamentedCard, BorderedSubPanel, CornerFlourishes, SectionDivider } from '../Ornamentation';
+import { OrnamentedCard, BorderedSubPanel, SectionDivider } from '../Ornamentation';
 
 interface StoriesViewProps {
   onOpenSurah?: (surah: Surah) => void;
@@ -28,17 +27,18 @@ interface StoriesViewProps {
 export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: StoriesViewProps) {
   const [selectedStoryId, setSelectedStoryId] = useState<string>('adam');
   const [searchQuery, setSearchQuery] = useState('');
-  const [storyCategory, setStoryCategory] = useState<'All' | 'Early' | 'Patriarchs' | 'Kings & Sages' | 'Seal'>('All');
+  const [storyCategory, setStoryCategory] = useState<
+    'All' | 'Early' | 'Patriarchs' | 'Kings & Sages' | 'Seal'
+  >('All');
   const [activeSectionId, setActiveSectionId] = useState<string | undefined>(undefined);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const storyDetailRef = useRef<HTMLDivElement>(null);
-
   const activeStory = prophetStories.find((s) => s.id === selectedStoryId) || prophetStories[0];
 
   const handleSelectStory = (storyId: string) => {
     setSelectedStoryId(storyId);
     setActiveSectionId(undefined);
-    // Smoothly scroll the story into view so the user can easily read
     setTimeout(() => {
       if (storyDetailRef.current) {
         const topOffset = storyDetailRef.current.getBoundingClientRect().top + window.pageYOffset - 75;
@@ -50,17 +50,17 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
     }, 50);
   };
 
-  // Category filter
   const categorizedStories = prophetStories.filter((s) => {
     if (storyCategory === 'All') return true;
     if (storyCategory === 'Early') return ['adam', 'idris', 'nuh', 'hud', 'saleh'].includes(s.id);
     if (storyCategory === 'Patriarchs') return ['ibrahim', 'ismail', 'yusuf', 'ayyub', 'shuaib'].includes(s.id);
-    if (storyCategory === 'Kings & Sages') return ['musa', 'dawud', 'sulayman', 'yunus', 'zakariyya', 'luqman', 'ashab-al-kahf'].includes(s.id);
+    if (storyCategory === 'Kings & Sages') {
+      return ['musa', 'dawud', 'sulayman', 'yunus', 'zakariyya', 'luqman', 'ashab-al-kahf'].includes(s.id);
+    }
     if (storyCategory === 'Seal') return ['isa', 'muhammad', 'maryam'].includes(s.id);
     return true;
   });
 
-  // Search filter across stories (searches across all stories when searching, or within category when browsing)
   const baseStories = searchQuery.trim() ? prophetStories : categorizedStories;
   const filteredStories = baseStories.filter((s) => {
     const q = searchQuery.toLowerCase().trim();
@@ -76,13 +76,11 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
     );
   });
 
-  // Handler to jump to verse in Quran section
   const handleOpenCitation = (item: QuranEvidenceItem) => {
     if (!onOpenSurah) {
       if (onNavigate) onNavigate('quran');
       return;
     }
-
     const foundSurah = surahs.find((s) => s.number === item.surahNumber);
     if (foundSurah) {
       onOpenSurah(foundSurah);
@@ -91,7 +89,6 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
     }
   };
 
-  // Scroll smoothly to a specific narrative section
   const handleScrollToSection = (sectionId: string) => {
     setActiveSectionId(sectionId);
     const element = document.getElementById(sectionId);
@@ -101,112 +98,141 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-16 text-text-primary">
-      {/* Top Banner Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold uppercase tracking-wider border border-accent-gold/30 mb-2">
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>Sacred Prophetic Chronicles</span>
+    <div className="max-w-6xl mx-auto space-y-10 pb-16 text-text-primary">
+      {/* Top 2-Column Editorial Hero */}
+      <section className="rounded-2xl bg-bg-card border border-[var(--border-subtle)] overflow-hidden">
+        <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
+          <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-between space-y-6">
+            <div className="space-y-4">
+              <div className="font-ui text-sm font-medium text-accent-gold flex items-center gap-2">
+                <BookOpen className="w-4 h-4" />
+                <span>Sacred Prophetic Chronicles · 3D Spatial Narration</span>
+              </div>
+
+              <h1 className="text-3xl sm:text-4xl lg:text-[2.65rem] font-display font-semibold text-text-primary leading-tight">
+                Stories of the Prophets
+              </h1>
+
+              <p className="text-base sm:text-lg text-text-secondary leading-relaxed max-w-2xl">
+                Authentic narratives grounded in the Quran and classical scholarship, accompanied by synchronized narration and gentle atmospheric soundscapes.
+              </p>
+            </div>
+
+            <div className="pt-5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-4 flex-wrap">
+              <span className="font-ui text-sm text-text-muted tabular-nums">
+                {prophetStories.length} historical chronologies available
+              </span>
+
+              {onOpenShareModal && (
+                <button
+                  onClick={onOpenShareModal}
+                  className="px-4 py-2 rounded-xl bg-bg-inset hover:bg-bg-primary border border-[var(--border-subtle)] text-text-primary hover:text-accent-gold font-ui text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4 text-accent-gold" />
+                  <span>Share Story</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl md:text-5xl font-bold text-text-primary tracking-tight font-serif">
-            Stories of the Prophets
-          </h1>
-
-          <p className="text-text-secondary text-sm sm:text-base mt-2 max-w-2xl leading-relaxed">
-            Authentic historical narratives, divine Quranic citations, scholarly reflections, and synchronized audio narration detailing the lives of the Messengers of God.
-          </p>
+          <div className="lg:col-span-5 relative min-h-[220px] bg-bg-inset overflow-hidden">
+            {!heroImgFailed ? (
+              <img
+                src="/src/assets/images/prophetic_chronicles_horizon_1794592190688.jpg"
+                alt="Golden twilight over quiet ancient desert dunes and mountain horizon"
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <div className="w-full h-full bg-gradient-to-br from-bg-inset via-bg-card to-bg-primary flex items-center justify-center p-8">
+                <span className="font-arabic text-5xl text-accent-gold">قصص الأنبياء</span>
+              </div>
+            )}
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
+            <div className="absolute bottom-5 left-6 right-6 text-white">
+              <div className="font-ui text-xs text-stone-300">Currently Reading</div>
+              <div className="font-display text-xl font-semibold text-amber-200 mt-0.5">
+                {activeStory.name} {activeStory.honorific}
+              </div>
+            </div>
+          </div>
         </div>
+      </section>
 
-        {onOpenShareModal && (
-          <button
-            onClick={onOpenShareModal}
-            className="self-start md:self-auto px-4 py-2.5 rounded-xl bg-bg-card hover:bg-bg-primary border border-accent-gold/40 hover:border-accent-gold text-accent-gold text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors uppercase tracking-wider shadow-xs"
-          >
-            <Share2 className="w-4 h-4" />
-            <span>Share Story</span>
-          </button>
-        )}
-      </div>
-
-      {/* Story Carousel / Selector Strip */}
-      <div className="space-y-3">
+      {/* Search & Story Index */}
+      <div className="space-y-4">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-accent-gold/70 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-5 h-5 text-text-muted absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by Prophet name, title, or biblical equivalent (e.g. Idris, Noah, Abraham, Enoch)..."
-              className="w-full bg-bg-card border border-accent-gold/40 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
+              placeholder="Search by Prophet name, title, or biblical name (e.g. Noah, Abraham, Yusuf)..."
+              className="w-full bg-bg-card border border-[var(--border-subtle)] rounded-xl pl-12 pr-4 py-3 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold font-ui"
             />
           </div>
-
-          <span className="text-xs text-text-muted self-end sm:self-auto font-mono">
-            {prophetStories.length} Historical Chronologies
-          </span>
         </div>
 
-        {/* Timeline Category Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 max-w-full">
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none font-ui text-sm">
           {(['All', 'Early', 'Patriarchs', 'Kings & Sages', 'Seal'] as const).map((cat) => (
             <button
               key={cat}
               onClick={() => setStoryCategory(cat)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all uppercase tracking-wider ${
+              className={`px-4 py-2 rounded-xl font-medium whitespace-nowrap shrink-0 transition-colors border cursor-pointer ${
                 storyCategory === cat
-                  ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/60 shadow-xs'
-                  : 'text-text-secondary hover:text-text-primary bg-bg-card/70 border border-accent-gold/20'
+                  ? 'bg-accent-gold text-bg-primary border-accent-gold font-semibold'
+                  : 'text-text-secondary hover:text-text-primary bg-bg-card border-[var(--border-subtle)]'
               }`}
             >
               {cat === 'Early'
-                ? 'Early Prophets (Adam - Saleh)'
+                ? 'Early (Adam – Saleh)'
                 : cat === 'Patriarchs'
-                ? 'Patriarchs (Ibrahim - Shu\'ayb)'
+                ? "Patriarchs (Ibrahim – Shu'ayb)"
                 : cat === 'Kings & Sages'
-                ? 'Kings & Sages (Musa - Cave)'
+                ? 'Kings & Sages (Musa – Cave)'
                 : cat === 'Seal'
-                ? 'The Seal & Maryam (\'Isa - Muhammad ﷺ)'
+                ? "The Seal & Maryam ('Isa – Muhammad ﷺ)"
                 : 'All Chronicles'}
             </button>
           ))}
         </div>
 
-        {/* Story Tab Tiles */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {/* Clean Matte Selection Tiles */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
           {filteredStories.map((story) => {
             const isSelected = story.id === activeStory.id;
             return (
               <button
                 key={story.id}
                 onClick={() => handleSelectStory(story.id)}
-                className={`p-3.5 sm:p-4 rounded-2xl text-left transition-all border relative flex flex-col justify-between overflow-hidden group cursor-pointer ${
+                className={`p-4 rounded-xl text-left transition-colors border flex flex-col justify-between cursor-pointer ${
                   isSelected
-                    ? 'bg-accent-gold/20 border-accent-gold text-accent-gold shadow-md ring-1 ring-accent-gold'
-                    : 'bg-bg-card hover:bg-bg-primary/90 border-accent-gold/30 hover:border-accent-gold/70 text-text-primary'
+                    ? 'bg-accent-gold/15 border-accent-gold text-text-primary'
+                    : 'bg-bg-card hover:bg-bg-inset border-[var(--border-subtle)] text-text-primary'
                 }`}
               >
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-xl sm:text-2xl">{story.headerVisual.iconSymbol}</span>
-                    <span className="font-arabic text-accent-gold text-lg sm:text-xl font-bold">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-2xl">{story.headerVisual.iconSymbol}</span>
+                    <span className="font-arabic text-accent-gold text-xl font-bold">
                       {story.arabicName}
                     </span>
                   </div>
 
-                  <h3 className="font-serif font-bold text-sm sm:text-base leading-snug">
+                  <h3 className="font-display font-semibold text-lg leading-snug">
                     {story.name}
                   </h3>
 
-                  <p className="text-[11px] text-text-secondary mt-0.5 line-clamp-1">
+                  <p className="font-ui text-xs text-text-muted mt-1 line-clamp-1">
                     {story.biblicalEquivalent} · {story.meaning}
                   </p>
                 </div>
 
-                <div className="pt-2 mt-2 border-t border-accent-gold/20 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-accent-gold">
-                  <span>{isSelected ? 'Reading Now ↑' : 'Read Story'}</span>
+                <div className="pt-3 mt-3 border-t border-[var(--border-subtle)] flex items-center justify-between font-ui text-xs font-medium text-accent-gold">
+                  <span>{isSelected ? 'Reading' : 'Open'}</span>
                   <ChevronRight className="w-3.5 h-3.5" />
                 </div>
               </button>
@@ -215,91 +241,73 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 1. HEADER IMAGE / VISUAL ILLUSTRATION BANNER */}
-      {/* ========================================================================= */}
+      {/* Selected Story Banner */}
       <div
         ref={storyDetailRef}
         id="story-detail-section"
-        className="relative rounded-3xl overflow-hidden border-2 border-accent-gold/50 shadow-2xl p-6 sm:p-10 text-text-primary bg-gradient-to-br from-bg-card via-bg-card/95 to-bg-primary transition-colors duration-300"
+        className="rounded-2xl border border-[var(--border-subtle)] bg-bg-card p-7 sm:p-10 text-text-primary"
       >
-        <CornerFlourishes size={24} opacity={0.8} />
-
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent-gold/20 text-accent-gold border border-accent-gold/40 text-xs font-semibold uppercase tracking-wider">
-              <span>{activeStory.titleBadge}</span>
-              <span>·</span>
-              <span>{activeStory.eraAndLocation}</span>
+            <div className="font-ui text-sm font-medium text-accent-gold">
+              {activeStory.titleBadge} · {activeStory.eraAndLocation}
             </div>
 
-            <div className="flex items-center gap-4 flex-wrap">
-              <h2 className="text-3xl sm:text-4xl md:text-5xl font-bold font-serif text-text-primary tracking-tight">
+            <div className="flex items-baseline gap-4 flex-wrap">
+              <h2 className="text-3xl sm:text-5xl font-display font-semibold text-text-primary">
                 {activeStory.name}
               </h2>
               <span className="text-accent-gold font-arabic text-3xl sm:text-5xl font-bold">
                 {activeStory.arabicName}
               </span>
-              <span className="text-xs px-2.5 py-1 rounded-md bg-bg-primary/80 border border-accent-gold/40 text-accent-gold font-semibold uppercase">
-                {activeStory.honorific}
-              </span>
+              <span className="font-ui text-sm text-text-muted">{activeStory.honorific}</span>
             </div>
 
-            <p className="text-accent-gold/90 font-serif italic text-base sm:text-lg">
-              "{activeStory.headerVisual.subtitle}"
+            <p className="text-accent-gold font-editorial italic text-lg sm:text-xl">
+              “{activeStory.headerVisual.subtitle}”
             </p>
 
             <div className="pt-2">
-              <span className="font-arabic text-2xl sm:text-3xl text-accent-gold/80 block select-text">
+              <span className="font-arabic text-2xl sm:text-3xl text-accent-gold/85 block select-text">
                 {activeStory.headerVisual.calligraphySnippet}
               </span>
             </div>
           </div>
 
-          {/* Large Decorative Emblem Icon */}
-          <div className="hidden md:flex w-36 h-36 rounded-3xl bg-bg-primary/80 border-2 border-accent-gold flex-col items-center justify-center text-center p-4 shadow-xl shrink-0">
-            <span className="text-5xl mb-1">{activeStory.headerVisual.iconSymbol}</span>
-            <span className="text-[11px] font-bold text-accent-gold uppercase tracking-wider">
+          <div className="hidden md:flex w-36 h-36 rounded-2xl bg-bg-inset border border-[var(--border-subtle)] flex-col items-center justify-center text-center p-4 shrink-0">
+            <span className="text-5xl mb-2">{activeStory.headerVisual.iconSymbol}</span>
+            <span className="font-ui text-xs font-semibold text-accent-gold">
               {activeStory.biblicalEquivalent}
-            </span>
-            <span className="text-[9px] text-text-muted mt-0.5 truncate max-w-[120px]">
-              {activeStory.meaning}
             </span>
           </div>
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 2. SHORT INTRO: "WHO IS [FIGURE]?" & 7. COMPACT MANUSCRIPT INFO CARD */}
-      {/* ========================================================================= */}
+      {/* Intro + Audio Player + Lineage Box */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Intro Body */}
-        <div className="lg:col-span-2 space-y-4">
-          <OrnamentedCard className="p-6 sm:p-7 space-y-3">
-            <div className="flex items-center gap-2 text-accent-gold text-xs font-bold uppercase tracking-wider">
+        <div className="lg:col-span-2 space-y-5">
+          <OrnamentedCard className="p-7 space-y-4">
+            <div className="font-ui text-sm font-semibold text-accent-gold flex items-center gap-2">
               <Sparkles className="w-4 h-4" />
               <span>Who was {activeStory.name}?</span>
             </div>
 
-            <p className="text-base sm:text-lg text-text-primary leading-relaxed font-medium">
+            <p className="text-lg text-text-primary leading-relaxed">
               {activeStory.whoIsIntro}
             </p>
 
-            <div className="pt-3 border-t border-accent-gold/20 flex items-center justify-between text-xs text-text-secondary flex-wrap gap-2">
-              <span className="flex items-center gap-1.5">
-                <Calendar className="w-3.5 h-3.5 text-accent-gold" />
+            <div className="pt-4 border-t border-[var(--border-subtle)] flex items-center justify-between font-ui text-sm text-text-secondary flex-wrap gap-3">
+              <span className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-accent-gold" />
                 <span>Era: {activeStory.eraAndLocation}</span>
               </span>
-              <span className="flex items-center gap-1.5">
-                <Compass className="w-3.5 h-3.5 text-accent-gold" />
-                <span>Significance: Ulul-Azm / Grand Prophetic Lineage</span>
+              <span className="flex items-center gap-2">
+                <Compass className="w-4 h-4 text-accent-gold" />
+                <span>Prophetic Lineage</span>
               </span>
             </div>
           </OrnamentedCard>
 
-          {/* ========================================================================= */}
-          {/* AUDIO NARRATION PLAYER COMPONENT */}
-          {/* ========================================================================= */}
           <StoryAudioPlayer
             story={activeStory}
             onSectionClick={handleScrollToSection}
@@ -307,146 +315,83 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
           />
         </div>
 
-        {/* 7. COMPACT INFO CARD (Manuscript's Gold-Bordered Box Style) */}
-        <div className="space-y-4">
-          <div className="relative bg-bg-card border-2 border-accent-gold rounded-2xl p-6 shadow-xl space-y-5">
-            <CornerFlourishes size={14} opacity={0.7} />
+        <div className="bg-bg-card border border-[var(--border-subtle)] rounded-2xl p-6 space-y-5 h-fit">
+          <div className="text-center pb-4 border-b border-[var(--border-subtle)]">
+            <span className="font-arabic text-4xl text-accent-gold font-bold block mb-1">
+              {activeStory.arabicName}
+            </span>
+            <h3 className="font-display font-semibold text-2xl text-text-primary">
+              {activeStory.name} {activeStory.honorific}
+            </h3>
+            <span className="font-editorial text-sm text-text-secondary mt-1 block italic">
+              {activeStory.titleBadge}
+            </span>
+          </div>
 
-            <div className="text-center pb-3 border-b border-accent-gold/30">
-              <span className="font-arabic text-3xl sm:text-4xl text-accent-gold font-bold block mb-1">
-                {activeStory.arabicName}
-              </span>
-              <h3 className="font-serif font-bold text-xl text-text-primary">
-                {activeStory.name} {activeStory.honorific}
-              </h3>
-              <span className="text-xs text-text-secondary mt-0.5 block italic">
-                {activeStory.titleBadge}
+          <div className="space-y-3 font-ui text-sm">
+            <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-[var(--border-subtle)]">
+              <span className="text-text-muted">Meaning</span>
+              <span className="text-text-primary font-medium text-right">{activeStory.meaning}</span>
+            </div>
+
+            <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-[var(--border-subtle)]">
+              <span className="text-text-muted">Biblical Reference</span>
+              <span className="text-accent-gold font-semibold text-right">
+                {activeStory.biblicalEquivalent}
               </span>
             </div>
 
-            <div className="space-y-3 text-xs sm:text-sm">
-              <div className="flex items-start justify-between gap-3 pb-2 border-b border-accent-gold/15">
-                <span className="text-text-muted uppercase tracking-wider text-[11px] font-semibold">
-                  Name Meaning:
-                </span>
-                <span className="text-text-primary font-semibold text-right">
-                  {activeStory.meaning}
-                </span>
-              </div>
-
-              <div className="flex items-start justify-between gap-3 pb-2 border-b border-accent-gold/15">
-                <span className="text-text-muted uppercase tracking-wider text-[11px] font-semibold">
-                  Biblical Equivalent:
-                </span>
-                <span className="text-accent-gold font-bold text-right">
-                  {activeStory.biblicalEquivalent}
-                </span>
-              </div>
-
-              <div className="flex items-start justify-between gap-3 pb-2 border-b border-accent-gold/15">
-                <span className="text-text-muted uppercase tracking-wider text-[11px] font-semibold">
-                  Era & Geography:
-                </span>
-                <span className="text-text-primary text-right font-medium">
-                  {activeStory.eraAndLocation}
-                </span>
-              </div>
-
-              {/* Predecessor Link */}
-              <div className="flex items-center justify-between gap-3 pb-2 border-b border-accent-gold/15">
-                <span className="text-text-muted uppercase tracking-wider text-[11px] font-semibold">
-                  Predecessor:
-                </span>
-                {activeStory.predecessor && prophetStories.some((s) => s.id === activeStory.predecessor?.id) ? (
-                  <button
-                    onClick={() => {
-                      setSelectedStoryId(activeStory.predecessor!.id);
-                      window.scrollTo({ top: 100, behavior: 'smooth' });
-                    }}
-                    className="text-accent-gold hover:underline font-bold text-right flex items-center gap-1"
-                  >
-                    <span>{activeStory.predecessor.name}</span>
-                    <ArrowLeft className="w-3 h-3" />
-                  </button>
-                ) : (
-                  <span className="text-text-secondary">
-                    {activeStory.predecessor?.name || 'Earlier Patriarchs'}
-                  </span>
-                )}
-              </div>
-
-              {/* Successor Link */}
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-text-muted uppercase tracking-wider text-[11px] font-semibold">
-                  Successor:
-                </span>
-                {activeStory.successor && prophetStories.some((s) => s.id === activeStory.successor?.id) ? (
-                  <button
-                    onClick={() => {
-                      setSelectedStoryId(activeStory.successor!.id);
-                      window.scrollTo({ top: 100, behavior: 'smooth' });
-                    }}
-                    className="text-accent-gold hover:underline font-bold text-right flex items-center gap-1"
-                  >
-                    <span>{activeStory.successor.name}</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                ) : (
-                  <span className="text-text-secondary">
-                    {activeStory.successor?.name || 'Later Messengers'}
-                  </span>
-                )}
-              </div>
+            <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-[var(--border-subtle)]">
+              <span className="text-text-muted">Region & Era</span>
+              <span className="text-text-primary text-right">{activeStory.eraAndLocation}</span>
             </div>
 
-            {/* Quick Navigation Jump to Other Stories */}
-            <div className="pt-3 border-t border-accent-gold/25 text-center">
-              <span className="text-[11px] font-bold text-accent-gold uppercase tracking-wider block mb-2">
-                Timeline Series Navigation
-              </span>
-              <div className="flex items-center justify-between gap-2">
-                {activeStory.predecessor && prophetStories.some((s) => s.id === activeStory.predecessor?.id) && (
-                  <button
-                    onClick={() => {
-                      setSelectedStoryId(activeStory.predecessor!.id);
-                      window.scrollTo({ top: 100, behavior: 'smooth' });
-                    }}
-                    className="flex-1 py-1.5 px-2 rounded-lg bg-bg-primary hover:bg-bg-primary/80 border border-accent-gold/40 text-xs font-semibold text-accent-gold flex items-center justify-center gap-1"
-                  >
-                    <ArrowLeft className="w-3 h-3" />
-                    <span className="truncate">{activeStory.predecessor.name}</span>
-                  </button>
-                )}
+            <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-[var(--border-subtle)]">
+              <span className="text-text-muted">Predecessor</span>
+              {activeStory.predecessor && prophetStories.some((s) => s.id === activeStory.predecessor?.id) ? (
+                <button
+                  onClick={() => handleSelectStory(activeStory.predecessor!.id)}
+                  className="text-accent-gold hover:underline font-semibold text-right flex items-center gap-1 cursor-pointer"
+                >
+                  <span>{activeStory.predecessor.name}</span>
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <span className="text-text-secondary">
+                  {activeStory.predecessor?.name || 'Earlier Patriarchs'}
+                </span>
+              )}
+            </div>
 
-                {activeStory.successor && prophetStories.some((s) => s.id === activeStory.successor?.id) && (
-                  <button
-                    onClick={() => {
-                      setSelectedStoryId(activeStory.successor!.id);
-                      window.scrollTo({ top: 100, behavior: 'smooth' });
-                    }}
-                    className="flex-1 py-1.5 px-2 rounded-lg bg-bg-primary hover:bg-bg-primary/80 border border-accent-gold/40 text-xs font-semibold text-accent-gold flex items-center justify-center gap-1"
-                  >
-                    <span className="truncate">{activeStory.successor.name}</span>
-                    <ArrowRight className="w-3 h-3" />
-                  </button>
-                )}
-              </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-text-muted">Successor</span>
+              {activeStory.successor && prophetStories.some((s) => s.id === activeStory.successor?.id) ? (
+                <button
+                  onClick={() => handleSelectStory(activeStory.successor!.id)}
+                  className="text-accent-gold hover:underline font-semibold text-right flex items-center gap-1 cursor-pointer"
+                >
+                  <span>{activeStory.successor.name}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              ) : (
+                <span className="text-text-secondary">
+                  {activeStory.successor?.name || 'Later Messengers'}
+                </span>
+              )}
             </div>
           </div>
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 3. "QUR'AN EVIDENCE" SECTION */}
-      {/* ========================================================================= */}
-      <div className="space-y-4">
-        <div className="flex items-center justify-between">
+      {/* Quran Evidence Cards */}
+      <section className="space-y-5">
+        <div className="flex items-center justify-between gap-4">
           <div className="space-y-1">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold uppercase tracking-wider border border-accent-gold/30">
-              <BookOpen className="w-3.5 h-3.5" />
-              <span>Qur'an Evidence</span>
-            </span>
-            <h2 className="text-2xl sm:text-3xl font-bold font-serif text-text-primary">
+            <div className="font-ui text-sm font-medium text-accent-gold flex items-center gap-2">
+              <BookOpen className="w-4 h-4" />
+              <span>Qur’an Evidence</span>
+            </div>
+            <h2 className="text-2xl sm:text-3xl font-display font-semibold text-text-primary">
               Direct Mentions in Divine Scripture
             </h2>
           </div>
@@ -454,205 +399,170 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
           {onNavigate && (
             <button
               onClick={() => onNavigate('quran')}
-              className="text-xs sm:text-sm text-accent-gold font-semibold hover:underline uppercase tracking-wider hidden sm:block"
+              className="font-ui text-sm text-accent-gold font-semibold hover:underline hidden sm:block cursor-pointer"
             >
-              Open Quran Hub &rarr;
+              Open Quran Hub →
             </button>
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {activeStory.quranEvidence.map((item, idx) => (
             <OrnamentedCard
               key={idx}
-              className="p-5 flex flex-col justify-between space-y-4 hover:border-accent-gold transition-colors"
+              className="p-6 flex flex-col justify-between space-y-5"
             >
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-accent-gold/20">
-                  <span className="text-xs font-bold text-accent-gold uppercase tracking-wider">
-                    {item.citation}
-                  </span>
-                  <span className="text-xs text-text-muted">
-                    Surah {item.surahName}
-                  </span>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)] font-ui text-sm">
+                  <span className="font-semibold text-accent-gold">{item.citation}</span>
+                  <span className="text-text-muted">Surah {item.surahName}</span>
                 </div>
 
-                {/* Arabic Scripture */}
-                <p className="font-arabic text-2xl text-accent-gold leading-loose text-right pt-3 select-text">
+                <p className="font-arabic text-2xl sm:text-3xl text-accent-gold leading-[2.2] text-right pt-1 select-text" dir="rtl">
                   {item.arabic}
                 </p>
 
-                {/* Transliteration */}
-                <p className="text-xs text-text-muted italic font-serif mt-2">
-                  "{item.transliteration}"
+                <p className="text-sm text-text-muted italic font-editorial">
+                  “{item.transliteration}”
                 </p>
 
-                {/* English Translation */}
-                <p className="text-sm text-text-primary mt-2 font-medium leading-relaxed">
-                  "{item.translation}"
+                <p className="text-base text-text-primary leading-relaxed">
+                  “{item.translation}”
                 </p>
               </div>
 
-              {/* Link back to that verse in Quran Hub / Surah Deep Dive */}
-              <div className="pt-3 border-t border-accent-gold/20">
+              <div className="pt-3 border-t border-[var(--border-subtle)]">
                 <button
                   onClick={() => handleOpenCitation(item)}
-                  className="w-full py-2 px-3 rounded-xl bg-bg-primary hover:bg-accent-gold/20 border border-accent-gold/40 text-accent-gold font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 uppercase tracking-wider"
-                  title="Open chapter in Quran section"
+                  className="w-full py-2.5 px-4 rounded-xl bg-bg-inset hover:bg-accent-gold hover:text-bg-primary border border-[var(--border-subtle)] text-accent-gold font-ui font-semibold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Read Chapter in Quran Hub</span>
+                  <ExternalLink className="w-4 h-4" />
+                  <span>Read Chapter</span>
                 </button>
               </div>
             </OrnamentedCard>
           ))}
         </div>
-      </div>
+      </section>
 
       <SectionDivider />
 
-      {/* ========================================================================= */}
-      {/* 4. THE NARRATIVE ITSELF & 5. PULL-QUOTE BLOCKS */}
-      {/* ========================================================================= */}
-      <div className="space-y-6">
-        <div className="space-y-1">
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold uppercase tracking-wider border border-accent-gold/30">
-            <Layers className="w-3.5 h-3.5" />
+      {/* Chronological Narrative Reading Column (Optimal Line Length & Large Font) */}
+      <section className="space-y-6">
+        <div className="space-y-1.5">
+          <div className="font-ui text-sm font-medium text-accent-gold flex items-center gap-2">
+            <Layers className="w-4 h-4" />
             <span>Chronological Narrative</span>
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-bold font-serif text-text-primary">
-            The Life, Trials & Triumphs of {activeStory.name}
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-display font-semibold text-text-primary">
+            The Life & Trials of {activeStory.name}
           </h2>
-          <p className="text-xs text-text-secondary">
-            Grounded in Qur’anic revelation, authentic hadith, and distinguished classical scholarship.
-          </p>
         </div>
 
         <div className="space-y-6">
           {activeStory.narrativeSections.map((section, idx) => (
-            <div
+            <article
               key={section.id}
               id={section.id}
-              className={`relative bg-bg-card rounded-2xl border p-6 sm:p-8 space-y-4 transition-all scroll-mt-24 ${
+              className={`bg-bg-card rounded-2xl border p-7 sm:p-10 space-y-5 transition-colors scroll-mt-24 ${
                 activeSectionId === section.id
-                  ? 'border-accent-gold shadow-2xl bg-bg-card/95'
-                  : 'border-accent-gold/40'
+                  ? 'border-accent-gold'
+                  : 'border-[var(--border-subtle)]'
               }`}
             >
-              <CornerFlourishes size={14} opacity={0.6} />
-
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-accent-gold/25">
-                <div className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-xl bg-bg-primary border border-accent-gold text-accent-gold font-bold text-sm flex items-center justify-center shadow-xs">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-[var(--border-subtle)]">
+                <div className="flex items-center gap-3.5">
+                  <span className="w-8 h-8 rounded-lg bg-bg-inset border border-[var(--border-subtle)] text-accent-gold font-ui font-semibold text-sm flex items-center justify-center tabular-nums shrink-0">
                     {idx + 1}
                   </span>
-                  <h3 className="text-xl sm:text-2xl font-bold font-serif text-text-primary">
+                  <h3 className="text-2xl font-display font-semibold text-text-primary">
                     {section.title}
                   </h3>
                 </div>
 
-                <span className="text-xs font-mono text-accent-gold bg-bg-primary px-2.5 py-1 rounded-lg border border-accent-gold/30 self-start sm:self-auto">
-                  Timestamp {section.timestamp}
+                <span className="font-ui text-sm text-text-muted tabular-nums">
+                  Audio {section.timestamp}
                 </span>
               </div>
 
-              {/* Narrative Paragraphs */}
-              <div className="space-y-3.5 text-base sm:text-lg text-text-primary/95 leading-relaxed font-sans">
+              <div className="space-y-4 text-lg sm:text-[1.15rem] text-text-primary leading-[1.78] max-w-3xl">
                 {section.content.map((paragraph, pIdx) => (
                   <p key={pIdx}>{paragraph}</p>
                 ))}
               </div>
 
-              {/* Evidence-based Scholarly Note */}
               {section.scholarlyNote && (
-                <BorderedSubPanel className="mt-4 p-3.5 sm:p-4 text-xs sm:text-sm text-text-secondary leading-relaxed flex items-start gap-2.5 bg-bg-primary/70">
-                  <span className="text-accent-gold font-bold uppercase tracking-wider text-[11px] shrink-0">
-                    Scholarly Source:
+                <BorderedSubPanel className="mt-4 text-base text-text-secondary leading-relaxed max-w-3xl">
+                  <span className="font-ui text-sm font-semibold text-accent-gold mr-2">
+                    Scholarly Note:
                   </span>
                   <span>{section.scholarlyNote}</span>
                 </BorderedSubPanel>
               )}
-            </div>
+            </article>
           ))}
         </div>
 
-        {/* 5. PULL-QUOTE STYLE BLOCKS */}
+        {/* Pull Quotes */}
         {activeStory.pullQuotes.length > 0 && (
-          <div className="space-y-3 pt-2">
+          <div className="space-y-4 pt-2">
             {activeStory.pullQuotes.map((pull, qIdx) => (
               <div
                 key={qIdx}
-                className="relative bg-bg-primary/95 rounded-2xl border-2 border-accent-gold p-6 sm:p-8 shadow-xl text-center space-y-3 overflow-hidden"
+                className="bg-bg-card rounded-2xl border border-[var(--border-subtle)] p-8 sm:p-10 text-center space-y-4"
               >
-                <CornerFlourishes size={16} opacity={0.8} />
-                <Quote className="w-8 h-8 text-accent-gold/40 mx-auto" />
-
-                <blockquote className="text-lg sm:text-2xl font-serif font-bold text-accent-gold leading-relaxed italic max-w-3xl mx-auto">
-                  "{pull.quote}"
+                <Quote className="w-7 h-7 text-accent-gold/60 mx-auto" />
+                <blockquote className="text-2xl sm:text-3xl font-display font-medium text-accent-gold leading-snug italic max-w-3xl mx-auto">
+                  “{pull.quote}”
                 </blockquote>
-
-                <div className="pt-2">
-                  <div className="text-sm font-bold text-text-primary uppercase tracking-wider">
-                    — {pull.speaker}
-                  </div>
-                  <div className="text-xs text-text-secondary italic mt-0.5">
-                    {pull.context}
-                  </div>
+                <div className="pt-2 space-y-0.5 font-ui">
+                  <div className="text-base font-semibold text-text-primary">— {pull.speaker}</div>
+                  <div className="text-sm text-text-secondary">{pull.context}</div>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
       <SectionDivider />
 
-      {/* ========================================================================= */}
-      {/* 6. "TEACHINGS & LESSONS" SECTION */}
-      {/* ========================================================================= */}
-      <div className="space-y-4">
+      {/* Timeless Lessons */}
+      <section className="space-y-5">
         <div className="space-y-1">
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold uppercase tracking-wider border border-accent-gold/30">
-            <Sparkles className="w-3.5 h-3.5" />
+          <div className="font-ui text-sm font-medium text-accent-gold flex items-center gap-2">
+            <Sparkles className="w-4 h-4" />
             <span>Spiritual Wisdom</span>
-          </span>
-          <h2 className="text-2xl sm:text-3xl font-bold font-serif text-text-primary">
-            Teachings & Timeless Lessons for Our Lives
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-display font-semibold text-text-primary">
+            Lessons from the Legacy of {activeStory.name} {activeStory.honorific}
           </h2>
-          <p className="text-xs text-text-secondary">
-            Core principles derived from the legacy of {activeStory.name} {activeStory.honorific}.
-          </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {activeStory.teachingsAndLessons.map((lesson, idx) => (
-            <OrnamentedCard key={idx} className="p-5 flex items-start gap-4">
-              <div className="w-8 h-8 rounded-xl bg-bg-primary border border-accent-gold text-accent-gold flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
+            <OrnamentedCard key={idx} className="p-6 flex items-start gap-4">
+              <div className="w-8 h-8 rounded-lg bg-bg-inset border border-[var(--border-subtle)] text-accent-gold flex items-center justify-center font-ui font-semibold text-sm shrink-0 tabular-nums">
                 {idx + 1}
               </div>
-              <p className="text-sm sm:text-base text-text-primary font-medium leading-relaxed">
-                {lesson}
-              </p>
+              <p className="text-base sm:text-lg text-text-primary leading-relaxed">{lesson}</p>
             </OrnamentedCard>
           ))}
         </div>
-      </div>
+      </section>
 
-      {/* Bottom Navigation to Next Prophet in Timeline */}
+      {/* Next Chronicle Button */}
       {activeStory.successor && prophetStories.some((s) => s.id === activeStory.successor?.id) && (
-        <div className="pt-6">
+        <div className="pt-4">
           <button
-            onClick={() => {
-              setSelectedStoryId(activeStory.successor!.id);
-              window.scrollTo({ top: 100, behavior: 'smooth' });
-            }}
-            className="w-full p-6 rounded-2xl bg-bg-card hover:bg-bg-primary border-2 border-accent-gold text-center transition-all group shadow-xl space-y-1"
+            onClick={() => handleSelectStory(activeStory.successor!.id)}
+            className="w-full p-7 rounded-2xl bg-bg-card hover:bg-bg-inset border border-[var(--border-subtle)] hover:border-accent-gold/50 text-center transition-colors group cursor-pointer space-y-1.5"
           >
-            <span className="text-xs uppercase tracking-widest text-accent-gold font-bold">
-              Next Chapter in the Prophetic Series &rarr;
+            <span className="font-ui text-sm text-accent-gold font-medium">
+              Next Chapter in the Chronicles →
             </span>
-            <h3 className="text-2xl font-serif font-bold text-text-primary group-hover:text-accent-gold transition-colors">
-              Continue to the Story of {activeStory.successor.name}
+            <h3 className="text-2xl font-display font-semibold text-text-primary group-hover:text-accent-gold transition-colors">
+              Continue to {activeStory.successor.name}
             </h3>
           </button>
         </div>

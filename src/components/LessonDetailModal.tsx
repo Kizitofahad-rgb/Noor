@@ -441,28 +441,29 @@ export function LessonDetailModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-fade-in">
-      <div className="relative w-full max-w-3xl bg-bg-card border border-accent-gold/45 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 bg-bg-primary/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-fade-in">
+      <div className="relative w-full max-w-3xl bg-bg-card border border-[var(--border-subtle)] rounded-2xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Header Bar */}
-        <div className="relative px-6 py-5 bg-gradient-to-r from-bg-primary via-bg-card to-bg-primary border-b border-accent-gold/30 shrink-0">
-          <CornerFlourishes />
+        <div className="relative px-6 py-5 bg-bg-inset border-b border-[var(--border-subtle)] shrink-0">
+          <CornerFlourishes size={14} opacity={0.35} />
           <div className="flex items-start justify-between gap-4">
-            <div className="space-y-1">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold uppercase tracking-wider border border-accent-gold/30">
+            <div className="space-y-1.5">
+              <div className="font-ui text-xs font-medium text-accent-gold flex items-center gap-2">
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>{lesson.category} · {lesson.duration}</span>
               </div>
-              <h2 className="text-xl sm:text-2xl font-bold text-text-primary font-serif">
+              <h2 className="text-2xl sm:text-3xl font-semibold text-text-primary font-display">
                 {lesson.title}
               </h2>
-              <p className="text-text-secondary text-xs sm:text-sm">
+              <p className="text-text-secondary text-sm sm:text-base">
                 {lesson.subtitle}
               </p>
             </div>
 
             <button
               onClick={onClose}
-              className="p-2 rounded-xl text-text-secondary hover:text-text-primary bg-bg-card/80 border border-accent-gold/30 hover:border-accent-gold transition-colors shrink-0"
+              className="p-2 rounded-xl text-text-secondary hover:text-accent-gold bg-bg-card border border-[var(--border-subtle)] transition-colors shrink-0 cursor-pointer"
+              aria-label="Close lesson"
             >
               <X className="w-5 h-5" />
             </button>
@@ -470,26 +471,26 @@ export function LessonDetailModal({
         </div>
 
         {/* Scrollable Lesson Body */}
-        <div className="p-6 overflow-y-auto space-y-6 text-sm text-text-primary">
+        <div className="p-6 sm:p-8 overflow-y-auto space-y-7 text-base text-text-primary">
           {/* Summary Banner */}
-          <BorderedSubPanel className="p-4 bg-accent-gold/10 border-accent-gold/30">
-            <p className="text-sm leading-relaxed text-text-primary/95 italic">
-              "{lesson.summary}"
+          <BorderedSubPanel className="p-5 bg-bg-inset border-[var(--border-subtle)]">
+            <p className="text-base sm:text-lg leading-relaxed text-text-primary italic">
+              “{lesson.summary}”
             </p>
           </BorderedSubPanel>
 
           {/* Learning Objectives */}
           {lesson.objectives && lesson.objectives.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-accent-gold flex items-center gap-1.5">
+            <div className="space-y-3">
+              <h3 className="font-ui text-sm font-semibold text-accent-gold flex items-center gap-2">
                 <Sparkles className="w-4 h-4" />
                 <span>Key Learning Objectives</span>
               </h3>
-              <ul className="grid grid-cols-1 gap-2">
+              <ul className="grid grid-cols-1 gap-2.5">
                 {lesson.objectives.map((obj, i) => (
-                  <li key={i} className="flex items-start gap-2.5 p-3 rounded-xl bg-bg-primary/60 border border-accent-gold/20 text-xs sm:text-sm">
-                    <CheckCircle2 className="w-4 h-4 text-accent-gold shrink-0 mt-0.5" />
-                    <span className="text-text-primary/90">{obj}</span>
+                  <li key={i} className="flex items-start gap-3 p-3.5 rounded-xl bg-bg-inset border border-[var(--border-subtle)] text-base">
+                    <CheckCircle2 className="w-4 h-4 text-accent-gold shrink-0 mt-1" />
+                    <span className="text-text-primary">{obj}</span>
                   </li>
                 ))}
               </ul>
@@ -498,27 +499,27 @@ export function LessonDetailModal({
 
           {/* Sections with interactive examples */}
           {lesson.sections.map((section, idx) => (
-            <div key={idx} className="space-y-3.5">
-              <h3 className="text-base font-bold text-accent-gold font-serif border-b border-accent-gold/25 pb-1.5">
+            <div key={idx} className="space-y-4">
+              <h3 className="text-xl font-semibold text-accent-gold font-display border-b border-[var(--border-subtle)] pb-2">
                 {section.heading}
               </h3>
-              <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
+              <p className="text-base text-text-secondary leading-relaxed">
                 {section.description}
               </p>
 
               {section.examples && section.examples.length > 0 && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
                   {section.examples.map((ex, exIdx) => (
                     <div
                       key={exIdx}
-                      className="p-3.5 rounded-2xl bg-bg-primary border border-accent-gold/30 hover:border-accent-gold/60 transition-all flex flex-col justify-between gap-2"
+                      className="p-4 rounded-xl bg-bg-inset border border-[var(--border-subtle)] hover:border-accent-gold/50 transition-colors flex flex-col justify-between gap-3"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div>
-                          <div className="text-xl sm:text-2xl font-serif text-accent-gold font-bold font-amiri" dir="rtl">
+                          <div className="text-2xl sm:text-3xl font-arabic text-accent-gold font-bold leading-snug" dir="rtl">
                             {ex.arabic}
                           </div>
-                          <div className="text-xs font-semibold text-text-primary mt-1">
+                          <div className="font-ui text-sm font-semibold text-text-primary mt-1">
                             {ex.transliteration}
                           </div>
                         </div>
@@ -526,10 +527,10 @@ export function LessonDetailModal({
                         {ex.audioText && (
                           <button
                             onClick={() => playPronunciation(ex.audioText || ex.arabic)}
-                            className={`p-2 rounded-xl border transition-all ${
+                            className={`p-2 rounded-xl border transition-colors cursor-pointer shrink-0 ${
                               playingAudio === (ex.audioText || ex.arabic)
                                 ? 'bg-accent-gold text-bg-primary border-accent-gold'
-                                : 'bg-bg-card text-accent-gold border-accent-gold/30 hover:border-accent-gold'
+                                : 'bg-bg-card text-accent-gold border-[var(--border-subtle)] hover:border-accent-gold'
                             }`}
                             title="Hear pronunciation"
                           >
@@ -538,12 +539,12 @@ export function LessonDetailModal({
                         )}
                       </div>
 
-                      <div className="text-xs text-text-secondary border-t border-accent-gold/15 pt-2">
+                      <div className="text-sm sm:text-base text-text-secondary border-t border-[var(--border-subtle)] pt-2.5 leading-relaxed">
                         {ex.meaning}
                       </div>
 
                       {ex.note && (
-                        <div className="text-[11px] text-accent-gold/90 bg-accent-gold/10 p-2 rounded-lg mt-1 font-mono">
+                        <div className="font-ui text-xs text-accent-gold bg-bg-card border border-[var(--border-subtle)] p-2.5 rounded-lg">
                           {ex.note}
                         </div>
                       )}
@@ -553,13 +554,13 @@ export function LessonDetailModal({
               )}
 
               {section.tips && section.tips.length > 0 && (
-                <div className="p-3.5 rounded-2xl bg-accent-gold/10 border border-accent-gold/30 space-y-1.5 mt-2">
-                  <div className="text-xs font-bold text-accent-gold uppercase tracking-wider">
+                <div className="p-4 rounded-xl bg-bg-inset border border-[var(--border-subtle)] space-y-2 mt-2">
+                  <div className="font-ui text-sm font-semibold text-accent-gold">
                     Practical Pronunciation Notes
                   </div>
                   {section.tips.map((tip, tipIdx) => (
-                    <div key={tipIdx} className="text-xs text-text-primary/90 flex items-start gap-2">
-                      <span className="text-accent-gold font-bold">•</span>
+                    <div key={tipIdx} className="text-base text-text-primary flex items-start gap-2.5">
+                      <span className="text-accent-gold font-bold">·</span>
                       <span>{tip}</span>
                     </div>
                   ))}
@@ -570,15 +571,15 @@ export function LessonDetailModal({
 
           {/* Quranic Application Verse */}
           {lesson.quranicApplication && (
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-bg-primary to-bg-card border border-accent-gold/40 space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-accent-gold flex items-center gap-1.5">
+            <div className="p-5 sm:p-6 rounded-xl bg-bg-inset border border-[var(--border-subtle)] space-y-3">
+              <div className="font-ui text-sm font-semibold text-accent-gold flex items-center gap-2">
                 <Award className="w-4 h-4" />
                 <span>Living Quran Application · {lesson.quranicApplication.verseRef}</span>
               </div>
-              <div className="text-xl sm:text-2xl text-accent-gold font-serif text-center py-2 font-amiri" dir="rtl">
+              <div className="text-2xl sm:text-3xl text-accent-gold font-arabic text-center py-2 leading-relaxed" dir="rtl">
                 {lesson.quranicApplication.verseArabic}
               </div>
-              <p className="text-xs sm:text-sm text-text-secondary text-center leading-relaxed">
+              <p className="text-base text-text-secondary text-center leading-relaxed">
                 {lesson.quranicApplication.explanation}
               </p>
             </div>
@@ -586,24 +587,24 @@ export function LessonDetailModal({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-6 py-4 bg-bg-primary/95 border-t border-accent-gold/30 shrink-0 flex items-center justify-between gap-3">
+        <div className="px-6 py-4 bg-bg-inset border-t border-[var(--border-subtle)] shrink-0 flex items-center justify-between gap-3">
           <button
             onClick={onClose}
-            className="px-4 py-2.5 rounded-xl border border-accent-gold/30 text-text-secondary hover:text-text-primary text-xs sm:text-sm font-semibold transition-colors"
+            className="px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-bg-card text-text-secondary hover:text-text-primary font-ui text-sm font-semibold transition-colors cursor-pointer"
           >
             Close Lesson
           </button>
 
           <button
             onClick={onToggleComplete}
-            className={`px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-all shadow-md ${
+            className={`px-5 py-2.5 rounded-xl font-ui text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
               isCompleted
-                ? 'bg-accent-gold/20 text-accent-gold border border-accent-gold/60'
-                : 'bg-accent-gold text-bg-primary hover:bg-accent-gold/90 font-bold'
+                ? 'bg-accent-gold/15 text-accent-gold border border-accent-gold/50'
+                : 'bg-accent-gold text-bg-primary hover:bg-accent-gold-dim'
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>{isCompleted ? 'Marked as Completed ✓' : 'Mark Lesson as Completed'}</span>
+            <span>{isCompleted ? 'Completed' : 'Mark Lesson Completed'}</span>
           </button>
         </div>
       </div>

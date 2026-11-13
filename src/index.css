@@ -1,151 +1,188 @@
 @import "tailwindcss";
 
 :root {
-  --bg-primary: #0A1715;
-  --bg-card: #102421;
-  --accent-gold: #D4AF37;
-  --accent-gold-dim: #B8972E;
-  --accent-gold-glow: rgba(212, 175, 55, 0.25);
-  --text-primary: #F9F4EB;
-  --text-secondary: #E3D9C5;
-  --text-muted: #A39680;
+  --bg-primary: #121513;
+  --bg-card: #1A1E1B;
+  --bg-inset: #222723;
+  --border-subtle: rgba(214, 168, 78, 0.16);
+  --accent-gold: #D6A84E;
+  --accent-gold-dim: #BD8F36;
+  --accent-gold-glow: rgba(214, 168, 78, 0.18);
+  --text-primary: #F5F2EB;
+  --text-secondary: #D8D1C4;
+  --text-muted: #A39B8B;
+  --app-font-size: 18px;
 }
 
-/* 1. Today / Home: Twilight Spruce & Warm Dawn Amber */
+/* Text-scale classes toggled on <html> for comfortable far-distance readability */
+html[data-text-scale="comfortable"] {
+  --app-font-size: 16.5px;
+}
+html[data-text-scale="large"] {
+  --app-font-size: 18px;
+}
+html[data-text-scale="cinema"] {
+  --app-font-size: 20px;
+}
+
+/* 1. Today / Home: Warm Obsidian Charcoal & Antique Gold (Claude-inspired Sanctuary) */
 [data-section="home"] {
-  --bg-primary: #081615;
-  --bg-card: #0E2421;
-  --accent-gold: #F59E0B;
-  --accent-gold-dim: #D97706;
-  --accent-gold-glow: rgba(245, 158, 11, 0.25);
-  --text-primary: #FAF7F0;
-  --text-secondary: #E5DFCE;
-  --text-muted: #AAA08B;
+  --bg-primary: #121513;
+  --bg-card: #1A1E1B;
+  --bg-inset: #222723;
+  --border-subtle: rgba(214, 168, 78, 0.16);
+  --accent-gold: #D6A84E;
+  --accent-gold-dim: #BD8F36;
+  --accent-gold-glow: rgba(214, 168, 78, 0.18);
+  --text-primary: #F5F2EB;
+  --text-secondary: #D8D1C4;
+  --text-muted: #A39B8B;
 }
 
-/* Sunnah: Sacred Olive Velvet & Radiant Dawn Gold */
+/* Sunnah: Deep Forest Slate & Warm Amber Gold */
 [data-section="sunnah"] {
-  --bg-primary: #0A1612;
-  --bg-card: #12251F;
-  --accent-gold: #F59E0B;
-  --accent-gold-dim: #D97706;
-  --accent-gold-glow: rgba(245, 158, 11, 0.28);
-  --text-primary: #FAF8F2;
-  --text-secondary: #E7E0D0;
-  --text-muted: #ACA391;
+  --bg-primary: #111614;
+  --bg-card: #19201D;
+  --bg-inset: #212A26;
+  --border-subtle: rgba(222, 175, 84, 0.18);
+  --accent-gold: #DEAF54;
+  --accent-gold-dim: #C49338;
+  --accent-gold-glow: rgba(222, 175, 84, 0.18);
+  --text-primary: #F6F3EC;
+  --text-secondary: #DBD4C7;
+  --text-muted: #A49D8F;
 }
 
-/* 2. Quran: Sacred Deep Emerald & Radiant Pure Gold */
+/* 2. Quran: Quiet Deep Emerald Slate & Burnished Medina Gold */
 [data-section="quran"] {
-  --bg-primary: #031710;
-  --bg-card: #08291D;
-  --accent-gold: #E5C365;
-  --accent-gold-dim: #C9A54C;
-  --accent-gold-glow: rgba(229, 195, 101, 0.28);
-  --text-primary: #FCF9F2;
-  --text-secondary: #E5DECD;
-  --text-muted: #AAA18E;
+  --bg-primary: #0D1713;
+  --bg-card: #14221C;
+  --bg-inset: #1B2D25;
+  --border-subtle: rgba(224, 190, 102, 0.18);
+  --accent-gold: #E0BE66;
+  --accent-gold-dim: #C4A048;
+  --accent-gold-glow: rgba(224, 190, 102, 0.2);
+  --text-primary: #F7F4EC;
+  --text-secondary: #DDD6C8;
+  --text-muted: #A39D8E;
 }
 
-/* 3. Stories: Ancient Desert Ochre & Terracotta Sandstone */
+/* 3. Stories: Warm Umber Stone & Terracotta Bronze */
 [data-section="stories"] {
-  --bg-primary: #170E08;
-  --bg-card: #27180E;
-  --accent-gold: #E08736;
-  --accent-gold-dim: #C26F25;
-  --accent-gold-glow: rgba(224, 135, 54, 0.28);
-  --text-primary: #FDF7F0;
-  --text-secondary: #E8D8C8;
-  --text-muted: #B8A290;
+  --bg-primary: #16120F;
+  --bg-card: #201A16;
+  --bg-inset: #2A221D;
+  --border-subtle: rgba(217, 146, 86, 0.18);
+  --accent-gold: #D99256;
+  --accent-gold-dim: #BD763C;
+  --accent-gold-glow: rgba(217, 146, 86, 0.18);
+  --text-primary: #F7F2EC;
+  --text-secondary: #DED2C6;
+  --text-muted: #AA9B8E;
 }
 
-/* 4. Library: Royal Lapis Lazuli & Illuminated Sapphire */
+/* 4. Library: Midnight Slate Ink & Illuminated Sky Brass */
 [data-section="library"] {
-  --bg-primary: #060E1C;
-  --bg-card: #0E1E3B;
-  --accent-gold: #38BDF8;
-  --accent-gold-dim: #0284C7;
-  --accent-gold-glow: rgba(56, 189, 248, 0.28);
-  --text-primary: #F0F6FC;
-  --text-secondary: #CBD5E1;
-  --text-muted: #94A3B8;
+  --bg-primary: #10141B;
+  --bg-card: #171D27;
+  --bg-inset: #1F2734;
+  --border-subtle: rgba(147, 197, 253, 0.18);
+  --accent-gold: #93C5FD;
+  --accent-gold-dim: #60A5FA;
+  --accent-gold-glow: rgba(147, 197, 253, 0.18);
+  --text-primary: #F3F6FA;
+  --text-secondary: #CFD8E3;
+  --text-muted: #93A1B3;
 }
 
-/* 5. Reels: Velvet Obsidian & Radiant Amethyst */
+/* 5. Reels: Quiet Plum Charcoal & Soft Lavender Gold */
 [data-section="reels"] {
-  --bg-primary: #0E0617;
-  --bg-card: #1F0D30;
-  --accent-gold: #C084FC;
-  --accent-gold-dim: #A855F7;
-  --accent-gold-glow: rgba(192, 132, 252, 0.28);
-  --text-primary: #FAF5FF;
-  --text-secondary: #E9D5FF;
-  --text-muted: #B388EB;
+  --bg-primary: #131118;
+  --bg-card: #1B1823;
+  --bg-inset: #24202F;
+  --border-subtle: rgba(196, 165, 250, 0.18);
+  --accent-gold: #C4A5FA;
+  --accent-gold-dim: #A78BFA;
+  --accent-gold-glow: rgba(196, 165, 250, 0.18);
+  --text-primary: #F7F4FB;
+  --text-secondary: #DCD5E8;
+  --text-muted: #A297B5;
 }
 
-/* 6. Learn: Persian Jade & Vivid Mint Teal */
+/* 6. Learn: Deep Pine & Soft Jade */
 [data-section="learn"] {
-  --bg-primary: #031716;
-  --bg-card: #082B29;
-  --accent-gold: #2DD4BF;
-  --accent-gold-dim: #14B8A6;
-  --accent-gold-glow: rgba(45, 212, 191, 0.28);
-  --text-primary: #F0FDF4;
-  --text-secondary: #CCFBF1;
-  --text-muted: #5EEAD4;
+  --bg-primary: #0E1616;
+  --bg-card: #152121;
+  --bg-inset: #1C2C2C;
+  --border-subtle: rgba(94, 234, 212, 0.18);
+  --accent-gold: #5EEAD4;
+  --accent-gold-dim: #2DD4BF;
+  --accent-gold-glow: rgba(94, 234, 212, 0.18);
+  --text-primary: #F2F9F8;
+  --text-secondary: #CEE3E0;
+  --text-muted: #8EB2AD;
 }
 
-/* 7. Saved: Antique Rosewood & Warm Crimson Gold */
+/* 7. Saved: Deep Burgundy Slate & Warm Rose Gold */
 [data-section="saved"] {
-  --bg-primary: #17070B;
-  --bg-card: #2B0E16;
-  --accent-gold: #FB7185;
-  --accent-gold-dim: #F43F5E;
-  --accent-gold-glow: rgba(251, 113, 133, 0.28);
-  --text-primary: #FFF1F2;
-  --text-secondary: #FFE4E6;
-  --text-muted: #FDA4AF;
+  --bg-primary: #181113;
+  --bg-card: #22181B;
+  --bg-inset: #2D2024;
+  --border-subtle: rgba(244, 163, 177, 0.18);
+  --accent-gold: #F4A3B1;
+  --accent-gold-dim: #E07D8E;
+  --accent-gold-glow: rgba(244, 163, 177, 0.18);
+  --text-primary: #FAF3F4;
+  --text-secondary: #E3D1D5;
+  --text-muted: #B0979C;
 }
 
-/* 8. Profile: Burnished Charcoal & Imperial Gold */
+/* 8. Profile: Warm Graphite & Classic Gold */
 [data-section="profile"] {
-  --bg-primary: #121008;
-  --bg-card: #231E10;
-  --accent-gold: #F59E0B;
-  --accent-gold-dim: #D97706;
-  --accent-gold-glow: rgba(245, 158, 11, 0.28);
-  --text-primary: #FEFCE8;
-  --text-secondary: #FEF08A;
-  --text-muted: #FCD34D;
+  --bg-primary: #141310;
+  --bg-card: #1D1B17;
+  --bg-inset: #26231D;
+  --border-subtle: rgba(224, 180, 90, 0.18);
+  --accent-gold: #E0B45A;
+  --accent-gold-dim: #C4963C;
+  --accent-gold-glow: rgba(224, 180, 90, 0.18);
+  --text-primary: #F7F4EC;
+  --text-secondary: #DCD6C8;
+  --text-muted: #A69E8E;
 }
 
-/* 9. Classical Mushaf Parchment Theme */
+/* 9. Classical Alabaster Paper (Claude-inspired Light Theme) */
 [data-section="parchment"] {
-  --bg-primary: #F8F4E8;
-  --bg-card: #EDE5D2;
-  --accent-gold: #9E6B15;
-  --accent-gold-dim: #7E540D;
-  --accent-gold-glow: rgba(158, 107, 21, 0.25);
-  --text-primary: #1E160D;
-  --text-secondary: #4E3C27;
-  --text-muted: #7E6548;
+  --bg-primary: #FAF8F3;
+  --bg-card: #F2EDE3;
+  --bg-inset: #E8E1D3;
+  --border-subtle: rgba(120, 86, 36, 0.16);
+  --accent-gold: #9A6B2F;
+  --accent-gold-dim: #7C5422;
+  --accent-gold-glow: rgba(154, 107, 47, 0.14);
+  --text-primary: #1D1C19;
+  --text-secondary: #48443C;
+  --text-muted: #706A5E;
 }
 
 /* 10. Night Obsidian True OLED Dark Theme */
 [data-section="obsidian"] {
-  --bg-primary: #000000;
-  --bg-card: #0D0D0D;
-  --accent-gold: #F59E0B;
-  --accent-gold-dim: #D97706;
-  --accent-gold-glow: rgba(245, 158, 11, 0.35);
-  --text-primary: #F9FAFB;
-  --text-secondary: #D1D5DB;
-  --text-muted: #9CA3AF;
+  --bg-primary: #080909;
+  --bg-card: #121414;
+  --bg-inset: #1A1D1D;
+  --border-subtle: rgba(224, 176, 80, 0.2);
+  --accent-gold: #E0B050;
+  --accent-gold-dim: #C29336;
+  --accent-gold-glow: rgba(224, 176, 80, 0.2);
+  --text-primary: #F5F5F4;
+  --text-secondary: #D4D4D1;
+  --text-muted: #9E9E99;
 }
 
 @theme {
   --color-bg-primary: var(--bg-primary);
   --color-bg-card: var(--bg-card);
+  --color-bg-inset: var(--bg-inset);
   --color-accent-gold: var(--accent-gold);
   --color-accent-gold-dim: var(--accent-gold-dim);
   --color-accent-gold-glow: var(--accent-gold-glow);
@@ -153,79 +190,84 @@
   --color-text-secondary: var(--text-secondary);
   --color-text-muted: var(--text-muted);
 
-  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-serif: 'Playfair Display', 'Cormorant Garamond', Georgia, serif;
-  --font-display: 'Playfair Display', Georgia, serif;
-  --font-arabic: 'Amiri', 'Scheherazade New', 'Traditional Arabic', serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Source Serif 4', 'Playfair Display', Georgia, serif;
+  --font-display: 'Playfair Display', 'Source Serif 4', Georgia, serif;
+  --font-arabic: 'Amiri', 'Traditional Arabic', serif;
 }
 
 @layer base {
+  html {
+    font-size: var(--app-font-size, 18px);
+    scroll-behavior: smooth;
+  }
+
   body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    font-size: 16px;
-    line-height: 1.65;
+    font-family: 'Source Serif 4', Georgia, serif;
+    font-size: 1rem;
+    line-height: 1.72;
     background-color: var(--bg-primary);
     color: var(--text-primary);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    letter-spacing: 0.005em;
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    font-family: 'Playfair Display', Georgia, serif;
-    letter-spacing: -0.01em;
+  h1, h2, h3, h4 {
+    font-family: 'Playfair Display', 'Source Serif 4', Georgia, serif;
+    letter-spacing: -0.015em;
     font-weight: 600;
+    text-wrap: balance;
+    line-height: 1.22;
   }
 
   input, textarea, select, button {
-    font-family: inherit;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   }
 
   p {
-    line-height: 1.7;
+    line-height: 1.75;
   }
 }
 
 .font-arabic {
-  font-family: 'Amiri', 'Scheherazade New', 'Traditional Arabic', serif;
+  font-family: 'Amiri', 'Traditional Arabic', serif;
   direction: rtl;
-  line-height: 2.2;
+  line-height: 2.25;
 }
 
-/* Small-caps and badges with readable proportions */
-.label-caps, .small-caps {
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  font-weight: 600;
+.font-ui {
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
 }
 
-/* Card with gold hairline border */
-.gold-card {
-  background-color: var(--bg-card);
-  border: 1px solid var(--accent-gold);
-  color: var(--text-primary);
-  position: relative;
+.font-editorial {
+  font-family: 'Source Serif 4', Georgia, serif;
 }
 
-/* Subtle sub-panel with gold border */
-.gold-subpanel {
-  background-color: rgba(14, 31, 23, 0.88);
-  border: 1px solid rgba(201, 165, 92, 0.35);
-  color: var(--text-primary);
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-/* Custom scrollbars with warm gold hue */
+/* Custom scrollbars with warm neutral tone */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #0E1F17;
+  background: var(--bg-primary);
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(201, 165, 92, 0.3);
+  background: rgba(214, 168, 78, 0.25);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(201, 165, 92, 0.6);
+  background: rgba(214, 168, 78, 0.5);
+}
+
+/* Respect reduced motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

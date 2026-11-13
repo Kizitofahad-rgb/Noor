@@ -54,7 +54,7 @@ export function SurahDeepDiveModal({
   // Reading Experience States
   const [activeTab, setActiveTab] = useState<'study' | 'overview'>('study');
   const [viewMode, setViewMode] = useState<ViewMode>('study');
-  const [readingTheme, setReadingTheme] = useState<ReadingTheme>('emerald');
+  const [readingTheme, setReadingTheme] = useState<ReadingTheme>('obsidian');
   const [fontSize, setFontSize] = useState<FontSize>('lg');
   const [isFullScreen, setIsFullScreen] = useState(true);
   const [isZenFocus, setIsZenFocus] = useState(false);
@@ -99,7 +99,13 @@ export function SurahDeepDiveModal({
   };
 
   // Local curated verses (for featured surahs with word-by-word Tajweed & reflections)
-  const surahVerses = verses.filter((v) => v.surahId === surah.id);
+  const surahVerses = verses
+    .filter((v) => v.surahId === surah.id)
+    .sort((a, b) => a.number - b.number);
+
+  // A chapter is complete locally only if it has all its verses starting from verse 1
+  const isLocalSurahComplete =
+    surahVerses.length >= surah.verses && surahVerses[0]?.number === 1;
 
   // Remote keyless verses from Al-Quran Cloud API for complete chapters
   const [remoteAyahs, setRemoteAyahs] = useState<RemoteAyah[]>([]);
@@ -107,7 +113,8 @@ export function SurahDeepDiveModal({
   const [remoteError, setRemoteError] = useState(false);
 
   useEffect(() => {
-    if (surahVerses.length === 0) {
+    // If the local database doesn't have the complete chapter, fetch the full authentic text
+    if (!isLocalSurahComplete) {
       let isMounted = true;
       setIsLoadingRemote(true);
       setRemoteError(false);
@@ -130,7 +137,7 @@ export function SurahDeepDiveModal({
         isMounted = false;
       };
     }
-  }, [surah.number, surahVerses.length]);
+  }, [surah.number, isLocalSurahComplete]);
 
   const isSurahSaved = savedItems.includes(`surah-${surah.id}`);
 
@@ -168,7 +175,7 @@ export function SurahDeepDiveModal({
     lastScrollTop.current = currentScrollTop;
   };
 
-  const totalVersesDisplay = surahVerses.length || remoteAyahs.length || surah.verses;
+  const totalVersesDisplay = surah.verses || remoteAyahs.length || surahVerses.length;
 
   // Theme styling dictionaries
   const themeStyles: Record<ReadingTheme, {
@@ -183,48 +190,48 @@ export function SurahDeepDiveModal({
     highlight: string;
   }> = {
     emerald: {
-      bg: 'bg-[#031710]',
-      cardBg: 'bg-[#08291D]',
-      textPrimary: 'text-[#FCF9F2]',
-      textSecondary: 'text-[#CFC4AE]',
-      arabicText: 'text-[#E5C365]',
-      accent: 'text-[#E5C365]',
-      border: 'border-[#E5C365]/35',
-      subpanelBg: 'bg-[#062017]',
-      highlight: 'bg-[#E5C365]/15 border-[#E5C365]',
+      bg: 'bg-[#0C1C16]',
+      cardBg: 'bg-[#132920]',
+      textPrimary: 'text-[#F5F2EA]',
+      textSecondary: 'text-[#C2CBC3]',
+      arabicText: 'text-[#DFB967]',
+      accent: 'text-[#DFB967]',
+      border: 'border-[#DFB967]/25',
+      subpanelBg: 'bg-[#0F2119]',
+      highlight: 'bg-[#DFB967]/15 border-[#DFB967]',
     },
     parchment: {
-      bg: 'bg-[#FBF7EE]',
-      cardBg: 'bg-[#F3EBD8]',
-      textPrimary: 'text-[#1F180E]',
-      textSecondary: 'text-[#5C4D35]',
-      arabicText: 'text-[#1F160E]',
-      accent: 'text-[#8A5A12]',
-      border: 'border-[#C8B084]',
-      subpanelBg: 'bg-[#EDE2CA]',
-      highlight: 'bg-[#D4AF37]/25 border-[#8A5A12]',
+      bg: 'bg-[#FAF8F3]',
+      cardBg: 'bg-[#F3EFE6]',
+      textPrimary: 'text-[#1F1C18]',
+      textSecondary: 'text-[#57524A]',
+      arabicText: 'text-[#241B10]',
+      accent: 'text-[#8C5B19]',
+      border: 'border-[#1F1C18]/15',
+      subpanelBg: 'bg-[#EAE4D7]',
+      highlight: 'bg-[#B37E29]/15 border-[#8C5B19]',
     },
     obsidian: {
-      bg: 'bg-[#000000]',
-      cardBg: 'bg-[#0F0F0F]',
-      textPrimary: 'text-[#F5F5F5]',
-      textSecondary: 'text-[#A3A3A3]',
-      arabicText: 'text-[#F59E0B]',
-      accent: 'text-[#F59E0B]',
-      border: 'border-[#F59E0B]/30',
-      subpanelBg: 'bg-[#171717]',
-      highlight: 'bg-[#F59E0B]/20 border-[#F59E0B]',
+      bg: 'bg-[#121513]',
+      cardBg: 'bg-[#1A1E1B]',
+      textPrimary: 'text-[#F4F1EA]',
+      textSecondary: 'text-[#C8C3B8]',
+      arabicText: 'text-[#E3B96A]',
+      accent: 'text-[#D9A95B]',
+      border: 'border-[#F4F1EA]/15',
+      subpanelBg: 'bg-[#151916]',
+      highlight: 'bg-[#D9A95B]/15 border-[#D9A95B]',
     },
     sapphire: {
-      bg: 'bg-[#060D1E]',
-      cardBg: 'bg-[#0E1D3D]',
-      textPrimary: 'text-[#F0F6FC]',
-      textSecondary: 'text-[#94A3B8]',
-      arabicText: 'text-[#38BDF8]',
-      accent: 'text-[#38BDF8]',
-      border: 'border-[#38BDF8]/35',
-      subpanelBg: 'bg-[#09152E]',
-      highlight: 'bg-[#38BDF8]/20 border-[#38BDF8]',
+      bg: 'bg-[#0E1624]',
+      cardBg: 'bg-[#162135]',
+      textPrimary: 'text-[#EFF4FB]',
+      textSecondary: 'text-[#AAB9CE]',
+      arabicText: 'text-[#67BDF8]',
+      accent: 'text-[#67BDF8]',
+      border: 'border-[#67BDF8]/25',
+      subpanelBg: 'bg-[#111B2B]',
+      highlight: 'bg-[#67BDF8]/15 border-[#67BDF8]',
     },
   };
 
@@ -234,14 +241,14 @@ export function SurahDeepDiveModal({
     sm: 'text-2xl sm:text-3xl leading-[2.4]',
     md: 'text-3xl sm:text-4xl leading-[2.6]',
     lg: 'text-4xl sm:text-5xl leading-[2.8]',
-    xl: 'text-5xl sm:text-6xl leading-[3.1]',
+    xl: 'text-5xl sm:text-6xl leading-[3.0]',
   }[fontSize];
 
   const translationFontSizeClass = {
-    sm: 'text-sm sm:text-base leading-relaxed',
-    md: 'text-base sm:text-lg leading-relaxed',
-    lg: 'text-lg sm:text-xl leading-relaxed',
-    xl: 'text-xl sm:text-2xl leading-relaxed',
+    sm: 'text-base sm:text-lg leading-relaxed',
+    md: 'text-lg sm:text-xl leading-relaxed',
+    lg: 'text-xl sm:text-2xl leading-relaxed',
+    xl: 'text-2xl sm:text-[1.65rem] leading-relaxed',
   }[fontSize];
 
   return (
@@ -685,7 +692,12 @@ export function SurahDeepDiveModal({
                 } ${currentTheme.border} ${arabicFontSizeClass}`}
                 dir="rtl"
               >
-                {(surahVerses.length > 0 ? surahVerses : remoteAyahs).map((item, idx) => {
+                {(isLocalSurahComplete
+                  ? surahVerses
+                  : remoteAyahs.length > 0
+                  ? remoteAyahs
+                  : surahVerses
+                ).map((item, idx) => {
                   const verseNum = 'number' in item ? item.number : item.numberInSurah;
                   const arabicText = item.arabic;
                   const isHighlighted = activeVerseHighlight === verseNum;
@@ -732,8 +744,8 @@ export function SurahDeepDiveModal({
                 </div>
               )}
 
-              {surahVerses.length > 0 ? (
-                // Local curated verses with word-by-word Tajweed & reflection notes
+              {isLocalSurahComplete ? (
+                // Local curated verses with word-by-word Tajweed & reflection notes (Complete Chapters like Al-Fatihah)
                 surahVerses.map((verse) => {
                   const isVerseSaved = savedItems.includes(`verse-${surah.id}-${verse.number}`);
                   const isTafsirOpen = expandedTafsir === verse.number;
@@ -882,18 +894,10 @@ export function SurahDeepDiveModal({
                     </article>
                   );
                 })
-              ) : isLoadingRemote ? (
-                /* Loading State from AlQuran Cloud API */
-                <div className={`text-center py-20 rounded-3xl border p-8 ${currentTheme.cardBg} ${currentTheme.border}`}>
-                  <Loader2 className={`w-10 h-10 animate-spin mx-auto mb-4 ${currentTheme.accent}`} />
-                  <h4 className="font-bold text-xl">Loading Surah Verses & Sacred Text...</h4>
-                  <p className={`text-sm mt-1.5 ${currentTheme.textSecondary}`}>
-                    Fetching verified Arabic Uthmani text, Saheeh International translation, and Tafsir Al-Muyassar.
-                  </p>
-                </div>
               ) : remoteAyahs.length > 0 ? (
-                /* Live Remote Ayahs */
+                /* Complete Chapter from Live API / Offline Storage (all verses starting from Ayah 1) */
                 remoteAyahs.map((ayah) => {
+                  const curated = surahVerses.find((v) => v.number === ayah.numberInSurah);
                   const isVerseSaved = savedItems.includes(`verse-${surah.id}-${ayah.numberInSurah}`);
                   const isTafsirOpen = expandedTafsir === ayah.numberInSurah;
                   const isAyahPracticed = userProgress.some(
@@ -969,22 +973,72 @@ export function SurahDeepDiveModal({
                         {ayah.arabic}
                       </div>
 
+                      {/* Word-by-word Tajweed Analysis (if curated) */}
+                      {curated?.words && curated.words.length > 0 && viewMode !== 'translation' && (
+                        <div className={`py-4 px-4 sm:px-5 rounded-2xl border mb-4 ${currentTheme.subpanelBg} ${currentTheme.border}`}>
+                          <div className={`text-[11px] font-bold uppercase tracking-wider mb-2.5 ${currentTheme.accent}`}>
+                            Word-by-Word Analysis & Tajweed
+                          </div>
+                          <div className="flex flex-wrap gap-2 justify-end" dir="rtl">
+                            {curated.words.map((w, idx) => {
+                              const rule = w.tajweed?.[0];
+                              const style = rule ? tajweedStyles[rule] : null;
+                              return (
+                                <div
+                                  key={idx}
+                                  className={`px-3 py-2 rounded-xl border text-center shadow-xs ${
+                                    currentTheme.cardBg
+                                  } ${currentTheme.border}`}
+                                >
+                                  <div
+                                    className="font-arabic text-lg sm:text-xl font-bold"
+                                    style={style ? { color: style.color } : {}}
+                                  >
+                                    {w.arabic}
+                                  </div>
+                                  <div className="text-[11px] opacity-75 font-mono mt-0.5" dir="ltr">
+                                    {w.transliteration}
+                                  </div>
+                                  <div className={`text-[11px] font-semibold ${currentTheme.accent}`} dir="ltr">
+                                    {w.translation}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
                       {/* English Translation */}
                       <div className="space-y-2 mt-2">
                         <p className={`font-medium ${currentTheme.textPrimary} ${translationFontSizeClass}`}>
-                          {ayah.translation}
+                          {curated?.translation || ayah.translation}
                         </p>
                       </div>
 
+                      {/* Key Insights (if curated) */}
+                      {curated?.understanding && curated.understanding.length > 0 && viewMode === 'study' && (
+                        <div className={`mt-4 p-4 rounded-2xl border text-xs sm:text-sm leading-relaxed ${currentTheme.subpanelBg} ${currentTheme.border}`}>
+                          <span className={`font-bold block mb-1.5 uppercase tracking-wider text-xs ${currentTheme.accent}`}>
+                            Key Spiritual Insights:
+                          </span>
+                          <ul className="space-y-1.5 list-disc list-inside">
+                            {curated.understanding.map((pt, i) => (
+                              <li key={i} className={currentTheme.textSecondary}>{pt}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
                       {/* Tafsir Accordion */}
-                      {ayah.tafsir && (
+                      {(ayah.tafsir || curated?.tafsir) && (
                         <div className="mt-4 pt-3 border-t border-inherit">
                           <button
                             onClick={() => setExpandedTafsir(isTafsirOpen ? null : ayah.numberInSurah)}
                             className={`text-xs sm:text-sm hover:underline font-bold inline-flex items-center gap-1.5 uppercase tracking-wider ${currentTheme.accent}`}
                           >
                             <BookOpen className="w-3.5 h-3.5" />
-                            <span>Tafsir Al-Muyassar (تفسير الميسر)</span>
+                            <span>Tafsir (تفسير الآية)</span>
                             {isTafsirOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
                           {isTafsirOpen && (
@@ -992,10 +1046,10 @@ export function SurahDeepDiveModal({
                               currentTheme.subpanelBg
                             } ${currentTheme.border}`}>
                               <span className={`font-bold block mb-1.5 uppercase tracking-wider text-xs ${currentTheme.accent}`}>
-                                تفسير مجمع الملك فهد لطباعة المصحف الشريف:
+                                {curated?.tafsir ? 'تفسير ابن كثير / Tafsir Excerpt:' : 'تفسير مجمع الملك فهد لطباعة المصحف الشريف:'}
                               </span>
-                              <p className={`font-arabic text-lg sm:text-xl text-right leading-loose ${currentTheme.textPrimary}`} dir="rtl">
-                                {ayah.tafsir}
+                              <p className={`leading-relaxed ${curated?.tafsir ? currentTheme.textSecondary : `font-arabic text-lg sm:text-xl text-right leading-loose ${currentTheme.textPrimary}`}`} dir={curated?.tafsir ? 'ltr' : 'rtl'}>
+                                {curated?.tafsir || ayah.tafsir}
                               </p>
                             </div>
                           )}
@@ -1004,6 +1058,215 @@ export function SurahDeepDiveModal({
                     </article>
                   );
                 })
+              ) : isLoadingRemote && surahVerses.length > 0 ? (
+                /* Opening verses (starting at Ayah 1!) while loading remaining verses */
+                <div className="space-y-5">
+                  {surahVerses.map((verse) => {
+                    const isVerseSaved = savedItems.includes(`verse-${surah.id}-${verse.number}`);
+                    const isVersePracticed = userProgress.some(
+                      (p) => String(p.surahId) === String(surah.number) && String(p.verseId) === String(verse.number)
+                    );
+                    const isHighlighted = activeVerseHighlight === verse.number;
+
+                    return (
+                      <article
+                        key={verse.number}
+                        className={`relative rounded-3xl border p-5 sm:p-7 shadow-xs transition-all ${
+                          isHighlighted
+                            ? `${currentTheme.highlight} ring-2 ring-accent-gold`
+                            : `${currentTheme.cardBg} ${currentTheme.border} hover:border-accent-gold`
+                        }`}
+                      >
+                        <CornerFlourishes size={10} opacity={0.3} />
+
+                        <div className="flex items-center justify-between pb-3.5 border-b border-inherit">
+                          <div className="flex items-center gap-2.5">
+                            <span className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center border shadow-xs ${
+                              currentTheme.subpanelBg
+                            } ${currentTheme.border} ${currentTheme.accent}`}>
+                              {verse.number}
+                            </span>
+                            <span className={`text-xs font-bold uppercase tracking-wider ${currentTheme.accent}`}>
+                              Ayah {verse.number} of {surah.verses}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              onClick={() => handleToggleVersePracticed(verse.number)}
+                              title={isVersePracticed ? 'Marked as practiced' : 'Mark Ayah as practiced'}
+                              className={`p-2 rounded-xl transition-colors border ${
+                                isVersePracticed
+                                  ? 'text-emerald-400 bg-emerald-950/60 border-emerald-500/50'
+                                  : `${currentTheme.border} ${currentTheme.subpanelBg} opacity-70 hover:opacity-100`
+                              }`}
+                            >
+                              <CheckCircle2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => playVerse(verse.number)}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs transition-colors uppercase tracking-wider ${
+                                currentTheme.border
+                              } ${currentTheme.subpanelBg} ${currentTheme.accent} hover:opacity-100`}
+                            >
+                              <Play className="w-3 h-3 fill-current" />
+                              <span>Listen</span>
+                            </button>
+                            <button
+                              onClick={() => toggleSaved(`verse-${surah.id}-${verse.number}`)}
+                              className={`p-2 rounded-xl border transition-colors ${
+                                isVerseSaved
+                                  ? 'text-accent-gold bg-accent-gold/20 border-accent-gold'
+                                  : `${currentTheme.border} ${currentTheme.subpanelBg} opacity-70 hover:opacity-100`
+                              }`}
+                            >
+                              {isVerseSaved ? <BookmarkCheck className="w-4 h-4 text-accent-gold" /> : <Bookmark className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div
+                          className={`py-5 sm:py-6 text-right font-arabic select-text tracking-wide ${
+                            currentTheme.arabicText
+                          } ${arabicFontSizeClass}`}
+                          dir="rtl"
+                        >
+                          {verse.arabic}
+                        </div>
+
+                        {verse.words && verse.words.length > 0 && viewMode !== 'translation' && (
+                          <div className={`py-4 px-4 sm:px-5 rounded-2xl border mb-4 ${currentTheme.subpanelBg} ${currentTheme.border}`}>
+                            <div className={`text-[11px] font-bold uppercase tracking-wider mb-2.5 ${currentTheme.accent}`}>
+                              Word-by-Word Analysis & Tajweed
+                            </div>
+                            <div className="flex flex-wrap gap-2 justify-end" dir="rtl">
+                              {verse.words.map((w, idx) => {
+                                const rule = w.tajweed?.[0];
+                                const style = rule ? tajweedStyles[rule] : null;
+                                return (
+                                  <div
+                                    key={idx}
+                                    className={`px-3 py-2 rounded-xl border text-center shadow-xs ${
+                                      currentTheme.cardBg
+                                    } ${currentTheme.border}`}
+                                  >
+                                    <div
+                                      className="font-arabic text-lg sm:text-xl font-bold"
+                                      style={style ? { color: style.color } : {}}
+                                    >
+                                      {w.arabic}
+                                    </div>
+                                    <div className="text-[11px] opacity-75 font-mono mt-0.5" dir="ltr">
+                                      {w.transliteration}
+                                    </div>
+                                    <div className={`text-[11px] font-semibold ${currentTheme.accent}`} dir="ltr">
+                                      {w.translation}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="space-y-2 mt-2">
+                          <p className={`font-medium ${currentTheme.textPrimary} ${translationFontSizeClass}`}>
+                            {verse.translation}
+                          </p>
+                        </div>
+                      </article>
+                    );
+                  })}
+                  <div className={`text-center py-6 rounded-3xl border p-4 ${currentTheme.cardBg} ${currentTheme.border} flex items-center justify-center gap-3`}>
+                    <Loader2 className={`w-5 h-5 animate-spin ${currentTheme.accent}`} />
+                    <span className={`text-xs font-semibold ${currentTheme.textSecondary}`}>
+                      Loading all {surah.verses} verses of Surah {surah.name}...
+                    </span>
+                  </div>
+                </div>
+              ) : isLoadingRemote ? (
+                /* Loading State from AlQuran Cloud API */
+                <div className={`text-center py-20 rounded-3xl border p-8 ${currentTheme.cardBg} ${currentTheme.border}`}>
+                  <Loader2 className={`w-10 h-10 animate-spin mx-auto mb-4 ${currentTheme.accent}`} />
+                  <h4 className="font-bold text-xl">Loading Surah Verses & Sacred Text...</h4>
+                  <p className={`text-sm mt-1.5 ${currentTheme.textSecondary}`}>
+                    Fetching verified Arabic Uthmani text, Saheeh International translation, and Tafsir Al-Muyassar.
+                  </p>
+                </div>
+              ) : surahVerses.length > 0 ? (
+                /* Fallback to local verses */
+                surahVerses.map((verse) => (
+                  <article
+                    key={verse.number}
+                    className={`relative rounded-3xl border p-5 sm:p-7 shadow-xs transition-all ${
+                      activeVerseHighlight === verse.number
+                        ? `${currentTheme.highlight} ring-2 ring-accent-gold`
+                        : `${currentTheme.cardBg} ${currentTheme.border} hover:border-accent-gold`
+                    }`}
+                  >
+                    <CornerFlourishes size={10} opacity={0.3} />
+
+                    <div className="flex items-center justify-between pb-3.5 border-b border-inherit">
+                      <div className="flex items-center gap-2.5">
+                        <span className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center border shadow-xs ${
+                          currentTheme.subpanelBg
+                        } ${currentTheme.border} ${currentTheme.accent}`}>
+                          {verse.number}
+                        </span>
+                        <span className={`text-xs font-bold uppercase tracking-wider ${currentTheme.accent}`}>
+                          Ayah {verse.number} of {surah.verses}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          onClick={() => handleToggleVersePracticed(verse.number)}
+                          className={`p-2 rounded-xl transition-colors border ${
+                            userProgress.some((p) => String(p.surahId) === String(surah.number) && String(p.verseId) === String(verse.number))
+                              ? 'text-emerald-400 bg-emerald-950/60 border-emerald-500/50'
+                              : `${currentTheme.border} ${currentTheme.subpanelBg} opacity-70 hover:opacity-100`
+                          }`}
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => playVerse(verse.number)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs transition-colors uppercase tracking-wider ${
+                            currentTheme.border
+                          } ${currentTheme.subpanelBg} ${currentTheme.accent} hover:opacity-100`}
+                        >
+                          <Play className="w-3 h-3 fill-current" />
+                          <span>Listen</span>
+                        </button>
+                        <button
+                          onClick={() => toggleSaved(`verse-${surah.id}-${verse.number}`)}
+                          className={`p-2 rounded-xl border transition-colors ${
+                            savedItems.includes(`verse-${surah.id}-${verse.number}`)
+                              ? 'text-accent-gold bg-accent-gold/20 border-accent-gold'
+                              : `${currentTheme.border} ${currentTheme.subpanelBg} opacity-70 hover:opacity-100`
+                          }`}
+                        >
+                          {savedItems.includes(`verse-${surah.id}-${verse.number}`) ? <BookmarkCheck className="w-4 h-4 text-accent-gold" /> : <Bookmark className="w-4 h-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div
+                      className={`py-5 sm:py-6 text-right font-arabic select-text tracking-wide ${
+                        currentTheme.arabicText
+                      } ${arabicFontSizeClass}`}
+                      dir="rtl"
+                    >
+                      {verse.arabic}
+                    </div>
+
+                    <div className="space-y-2 mt-2">
+                      <p className={`font-medium ${currentTheme.textPrimary} ${translationFontSizeClass}`}>
+                        {verse.translation}
+                      </p>
+                    </div>
+                  </article>
+                ))
               ) : (
                 /* Fallback State */
                 <div className={`text-center py-16 rounded-3xl border p-8 ${currentTheme.cardBg} ${currentTheme.border}`}>

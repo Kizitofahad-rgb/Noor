@@ -103,39 +103,39 @@ export function AuthModal() {
   const activeError = validationError || error;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-fade-in">
-      <div className="relative w-full max-w-md bg-bg-card rounded-3xl border border-accent-gold shadow-2xl p-6 sm:p-8 text-text-primary animate-in fade-in zoom-in-95 duration-200 my-auto">
-        <CornerFlourishes size={16} opacity={0.7} />
+    <div className="fixed inset-0 z-50 bg-bg-primary/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto animate-fade-in">
+      <div className="relative w-full max-w-md bg-bg-card rounded-2xl border border-[var(--border-subtle)] shadow-2xl p-6 sm:p-8 text-text-primary animate-in fade-in zoom-in-95 duration-200 my-auto">
+        <CornerFlourishes size={14} opacity={0.35} />
 
         {/* Close Button */}
         <button
           onClick={closeAuthModal}
-          className="absolute right-4 top-4 p-2 text-text-muted hover:text-accent-gold rounded-xl transition-colors hover:bg-bg-primary/50"
+          className="absolute right-4 top-4 p-2 text-text-muted hover:text-accent-gold rounded-xl transition-colors bg-bg-inset border border-[var(--border-subtle)] cursor-pointer"
           title="Close dialog"
         >
           <X className="w-5 h-5" />
         </button>
 
-        {/* Header with Devotional Badge */}
-        <div className="text-center space-y-2 mb-6">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-accent-gold/15 text-accent-gold text-xs font-semibold uppercase tracking-wider border border-accent-gold/30">
+        {/* Header */}
+        <div className="text-center space-y-2 mb-6 pr-6 pl-6">
+          <div className="inline-flex items-center gap-1.5 font-ui text-xs font-medium text-accent-gold">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Sacred Journey</span>
           </div>
 
-          <h2 className="text-2xl sm:text-3xl font-bold font-serif text-text-primary tracking-tight">
-            {mode === 'login' ? 'Welcome Back to Noor' : 'Create Your Sacred Profile'}
+          <h2 className="text-2xl sm:text-3xl font-semibold font-display text-text-primary tracking-tight">
+            {mode === 'login' ? 'Welcome Back to Noor' : 'Create Your Profile'}
           </h2>
 
-          <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
+          <p className="text-sm sm:text-base text-text-secondary leading-relaxed">
             {mode === 'login'
-              ? 'Sign in to access your recitation journey, track practiced surahs, and view submitted reflections.'
-              : 'Join Noor to save personalized Quran recitation milestones, contemplation notes, and faith reels.'}
+              ? 'Sign in to sync your Quran progress, saved verses, and daily Sunnah checklist.'
+              : 'Save your Quran recitation milestones, contemplation notes, and preferences.'}
           </p>
         </div>
 
         {/* Mode Switcher Tabs */}
-        <div className="flex bg-bg-primary p-1 rounded-xl border border-accent-gold/30 mb-5">
+        <div className="flex bg-bg-inset p-1 rounded-xl border border-[var(--border-subtle)] mb-5">
           <button
             type="button"
             onClick={() => {
@@ -143,9 +143,9 @@ export function AuthModal() {
               clearError();
               setValidationError(null);
             }}
-            className={`flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all uppercase tracking-wider ${
+            className={`flex-1 py-2.5 font-ui text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
               mode === 'login'
-                ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/50 shadow-xs'
+                ? 'bg-accent-gold text-bg-primary shadow-xs'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
@@ -158,9 +158,9 @@ export function AuthModal() {
               clearError();
               setValidationError(null);
             }}
-            className={`flex-1 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-all uppercase tracking-wider ${
+            className={`flex-1 py-2.5 font-ui text-sm font-semibold rounded-lg transition-colors cursor-pointer ${
               mode === 'signup'
-                ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/50 shadow-xs'
+                ? 'bg-accent-gold text-bg-primary shadow-xs'
                 : 'text-text-secondary hover:text-text-primary'
             }`}
           >
@@ -170,7 +170,7 @@ export function AuthModal() {
 
         {/* Error message callout */}
         {activeError && (
-          <div className="mb-4 p-3.5 rounded-xl bg-rose-950/70 border border-rose-600/50 text-rose-200 text-xs sm:text-sm flex items-start gap-2.5 animate-in fade-in">
+          <div className="mb-4 p-3.5 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-sm flex items-start gap-2.5 animate-in fade-in">
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
             <span className="leading-snug">{activeError}</span>
           </div>
@@ -182,27 +182,27 @@ export function AuthModal() {
             type="button"
             onClick={handleQuickDemoLogin}
             disabled={isSubmitting}
-            className="w-full py-2.5 px-4 rounded-xl border border-accent-gold/45 bg-accent-gold/10 hover:bg-accent-gold/20 text-accent-gold text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-xs"
+            className="w-full py-2.5 px-4 rounded-xl border border-accent-gold/35 bg-accent-gold/10 hover:bg-accent-gold/20 text-accent-gold font-ui text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Zap className="w-4 h-4 text-accent-gold" />
-            <span>1-Click Quick Demo Sign In</span>
+            <span>Quick Demo Sign In</span>
           </button>
         </div>
 
         <div className="relative my-4 text-center">
           <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-accent-gold/20" />
+            <div className="w-full border-t border-[var(--border-subtle)]" />
           </div>
-          <span className="relative px-3 bg-bg-card text-[11px] uppercase tracking-wider text-text-muted">
+          <span className="relative px-3 bg-bg-card font-ui text-xs text-text-muted">
             or enter your credentials
           </span>
         </div>
 
         {/* Authentication Form */}
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'signup' && (
-            <div className="space-y-1">
-              <label className="text-xs font-semibold uppercase tracking-wider text-accent-gold flex items-center gap-1.5">
+            <div className="space-y-1.5">
+              <label className="font-ui text-sm font-medium text-accent-gold flex items-center gap-1.5">
                 <User className="w-3.5 h-3.5" />
                 <span>Display Name</span>
               </label>
@@ -216,13 +216,13 @@ export function AuthModal() {
                   clearError();
                 }}
                 placeholder="e.g. Tariq, Maryam"
-                className="w-full bg-bg-primary border border-accent-gold/40 rounded-xl px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
+                className="w-full bg-bg-inset border border-[var(--border-subtle)] rounded-xl px-4 py-2.5 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
               />
             </div>
           )}
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold uppercase tracking-wider text-accent-gold flex items-center gap-1.5">
+          <div className="space-y-1.5">
+            <label className="font-ui text-sm font-medium text-accent-gold flex items-center gap-1.5">
               <Mail className="w-3.5 h-3.5" />
               <span>Email Address</span>
             </label>
@@ -236,12 +236,12 @@ export function AuthModal() {
                 clearError();
               }}
               placeholder="you@domain.com"
-              className="w-full bg-bg-primary border border-accent-gold/40 rounded-xl px-4 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
+              className="w-full bg-bg-inset border border-[var(--border-subtle)] rounded-xl px-4 py-2.5 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold uppercase tracking-wider text-accent-gold flex items-center gap-1.5">
+          <div className="space-y-1.5">
+            <label className="font-ui text-sm font-medium text-accent-gold flex items-center gap-1.5">
               <Lock className="w-3.5 h-3.5" />
               <span>Password</span>
             </label>
@@ -257,12 +257,12 @@ export function AuthModal() {
                   clearError();
                 }}
                 placeholder="Minimum 6 characters"
-                className="w-full bg-bg-primary border border-accent-gold/40 rounded-xl pl-4 pr-11 py-2.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
+                className="w-full bg-bg-inset border border-[var(--border-subtle)] rounded-xl pl-4 pr-11 py-2.5 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-text-muted hover:text-accent-gold transition-colors focus:outline-none"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-text-muted hover:text-accent-gold transition-colors focus:outline-none cursor-pointer"
                 title={showPassword ? 'Hide password' : 'Show password'}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
@@ -278,7 +278,7 @@ export function AuthModal() {
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full mt-2 py-3 bg-accent-gold hover:bg-accent-gold-dim text-bg-primary font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center gap-2 uppercase tracking-wider disabled:opacity-50"
+            className="w-full mt-2 py-3 bg-accent-gold hover:bg-accent-gold-dim text-bg-primary font-ui font-semibold text-base rounded-xl transition-colors shadow-sm flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
           >
             {isSubmitting ? (
               <>
@@ -292,7 +292,7 @@ export function AuthModal() {
               </>
             ) : (
               <>
-                <span>Create Sacred Account</span>
+                <span>Create Account</span>
                 <ArrowRight className="w-4 h-4" />
               </>
             )}
@@ -300,7 +300,7 @@ export function AuthModal() {
         </form>
 
         {/* Subtext Switcher */}
-        <div className="mt-5 pt-3 border-t border-accent-gold/20 text-center text-xs text-text-secondary">
+        <div className="mt-5 pt-4 border-t border-[var(--border-subtle)] text-center font-ui text-sm text-text-secondary">
           {mode === 'login' ? (
             <span>
               Don't have an account yet?{' '}
@@ -311,7 +311,7 @@ export function AuthModal() {
                   clearError();
                   setValidationError(null);
                 }}
-                className="text-accent-gold font-bold hover:underline ml-1"
+                className="text-accent-gold font-semibold hover:underline ml-1 cursor-pointer"
               >
                 Create one now
               </button>
@@ -326,7 +326,7 @@ export function AuthModal() {
                   clearError();
                   setValidationError(null);
                 }}
-                className="text-accent-gold font-bold hover:underline ml-1"
+                className="text-accent-gold font-semibold hover:underline ml-1 cursor-pointer"
               >
                 Sign in here
               </button>

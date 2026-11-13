@@ -14,6 +14,8 @@ export type AppThemeId =
   | 'rosewood'
   | 'gold';
 
+export type TextScaleId = 'comfortable' | 'large' | 'cinema';
+
 export type UserReflection = {
   id: string;
   mood: MoodId;
@@ -27,6 +29,8 @@ type NoorContextType = {
   setMood: (mood: MoodId) => void;
   appTheme: AppThemeId;
   setAppTheme: (theme: AppThemeId) => void;
+  textScale: TextScaleId;
+  setTextScale: (scale: TextScaleId) => void;
   savedItems: string[];
   toggleSaved: (id: string) => void;
   isSaved: (id: string) => boolean;
@@ -89,6 +93,28 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       // Ignore storage error
     }
   }, []);
+
+  const [textScale, setTextScaleState] = useState<TextScaleId>(() => {
+    try {
+      const stored = localStorage.getItem(`${STORAGE_PREFIX}text_scale`) as TextScaleId;
+      return stored && ['comfortable', 'large', 'cinema'].includes(stored) ? stored : 'large';
+    } catch {
+      return 'large';
+    }
+  });
+
+  const setTextScale = useCallback((scale: TextScaleId) => {
+    setTextScaleState(scale);
+    try {
+      localStorage.setItem(`${STORAGE_PREFIX}text_scale`, scale);
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-text-scale', textScale);
+  }, [textScale]);
 
   const [savedItems, setSavedItems] = useState<string[]>(() => {
     try {
@@ -323,6 +349,8 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         setMood,
         appTheme,
         setAppTheme,
+        textScale,
+        setTextScale,
         savedItems,
         toggleSaved,
         isSaved,

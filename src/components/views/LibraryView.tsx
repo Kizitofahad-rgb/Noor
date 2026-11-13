@@ -4,24 +4,19 @@ import {
   Bookmark,
   BookmarkCheck,
   BookOpen,
-  Award,
   Sparkles,
-  HelpCircle,
   Share2,
   Check,
   WifiOff,
   CheckCircle2,
   Heart,
-  Compass,
-  Scroll,
-  MessageCircle,
   Feather,
 } from 'lucide-react';
 import { libraryItems, type LibraryItem, type Surah } from '@/lib/content';
 import { propheticBehaviors, type PropheticBehaviorReflection } from '@/lib/shamailData';
 import { useNoor } from '@/context/NoorContext';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
-import { OrnamentedCard, BorderedSubPanel, SectionDivider } from '../Ornamentation';
+import { OrnamentedCard, BorderedSubPanel } from '../Ornamentation';
 import { LearnView } from './LearnView';
 import { SavedView } from './SavedView';
 
@@ -37,8 +32,9 @@ export function LibraryView({
   const { savedItems, toggleSaved } = useNoor();
   const { isOnline } = useOfflineStatus();
 
-  // Top Section Switcher: Hadith & Tafsir | Arabic & Tajweed | Prophetic Character | Saved & Journal
-  const [activeSection, setActiveSection] = useState<'hadith' | 'arabic' | 'shamail' | 'saved'>(initialSection);
+  const [activeSection, setActiveSection] = useState<'hadith' | 'arabic' | 'shamail' | 'saved'>(
+    initialSection
+  );
 
   useEffect(() => {
     if (initialSection) {
@@ -46,13 +42,11 @@ export function LibraryView({
     }
   }, [initialSection]);
 
-  // Hadith & Tafsir filters
   const [selectedType, setSelectedType] = useState<'All' | 'Hadith' | 'Tafsir'>('All');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Prophetic Character filters
   const [shamailSearch, setShamailSearch] = useState('');
   const [copiedShamailId, setCopiedShamailId] = useState<string | null>(null);
 
@@ -96,137 +90,110 @@ export function LibraryView({
   };
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-14 text-text-primary">
-      {/* Header & Section Navigation */}
-      <div className="space-y-4">
-        <div>
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent-gold/15 border border-accent-gold/30 text-accent-gold text-xs font-bold uppercase tracking-wider mb-2">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Complete Scholarly Sanctuary · 100% Offline</span>
+    <div className="space-y-9 max-w-6xl mx-auto pb-16 text-text-primary">
+      {/* Editorial Header */}
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <div className="font-ui text-sm font-medium text-accent-gold flex items-center gap-2">
+            <Sparkles className="w-4 h-4" />
+            <span>Scholarly Sanctuary · Available Offline</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-text-primary tracking-tight font-serif">
-            Scholarly Library (المكتبة الإسلامية الجامعة)
+          <h1 className="text-3xl sm:text-4xl lg:text-[2.65rem] font-display font-semibold text-text-primary leading-tight">
+            Scholarly Library
           </h1>
-          <p className="text-text-secondary text-sm sm:text-base mt-1">
-            Ground your heart in authentic Hadith, verified Tafsir, Quranic Arabic & Tajweed, and the living character of Prophet Muhammad ﷺ.
+          <p className="text-base sm:text-lg text-text-secondary max-w-2xl leading-relaxed">
+            Ground your heart in authentic Hadith, classical Tafsir, Quranic Arabic & Tajweed, and the living character of Prophet Muhammad ﷺ.
           </p>
         </div>
 
-        {/* Section Tabs: Hadith/Tafsir | Quranic Arabic | Prophetic Character */}
-        <div className="flex items-center gap-2 bg-bg-card border border-accent-gold/30 p-1.5 rounded-2xl overflow-x-auto scrollbar-none">
+        {/* Section Switcher */}
+        <div className="flex items-center gap-1.5 bg-bg-card border border-[var(--border-subtle)] p-1.5 rounded-xl overflow-x-auto scrollbar-none font-ui text-sm">
           <button
             onClick={() => setActiveSection('hadith')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeSection === 'hadith'
-                ? 'bg-accent-gold text-bg-primary font-bold shadow-md'
-                : 'text-text-secondary hover:text-text-primary hover:bg-bg-primary/50'
+                ? 'bg-accent-gold text-bg-primary font-semibold'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
             <BookOpen className="w-4 h-4" />
             <span>Hadith & Tafsir</span>
-            <span className="text-[10px] opacity-80 font-arabic hidden sm:inline">الأحاديث والتفسير</span>
           </button>
 
           <button
             onClick={() => setActiveSection('arabic')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeSection === 'arabic'
-                ? 'bg-accent-gold text-bg-primary font-bold shadow-md'
-                : 'text-text-secondary hover:text-text-primary hover:bg-bg-primary/50'
+                ? 'bg-accent-gold text-bg-primary font-semibold'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
             <Sparkles className="w-4 h-4" />
-            <span>Quranic Arabic & Tajweed</span>
-            <span className="text-[10px] opacity-80 font-arabic hidden sm:inline">العربية والتجويد</span>
+            <span>Arabic & Tajweed</span>
           </button>
 
           <button
             onClick={() => setActiveSection('shamail')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeSection === 'shamail'
-                ? 'bg-accent-gold text-bg-primary font-bold shadow-md'
-                : 'text-text-secondary hover:text-text-primary hover:bg-bg-primary/50'
+                ? 'bg-accent-gold text-bg-primary font-semibold'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
             <Heart className="w-4 h-4" />
             <span>Prophetic Character</span>
-            <span className="text-[10px] opacity-80 font-arabic hidden sm:inline">شمائل النبي ﷺ</span>
           </button>
 
           <button
             onClick={() => setActiveSection('saved')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer ${
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeSection === 'saved'
-                ? 'bg-accent-gold text-bg-primary font-bold shadow-md'
-                : 'text-text-secondary hover:text-text-primary hover:bg-bg-primary/50'
+                ? 'bg-accent-gold text-bg-primary font-semibold'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
             <Bookmark className="w-4 h-4" />
             <span>Saved & Journal</span>
-            <span className="text-[10px] opacity-80 font-arabic hidden sm:inline">المحفوظات</span>
             {savedItems.length > 0 && (
-              <span
-                className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full ${
-                  activeSection === 'saved'
-                    ? 'bg-bg-primary text-accent-gold'
-                    : 'bg-accent-gold/25 text-accent-gold border border-accent-gold/40'
-                }`}
-              >
-                {savedItems.length}
+              <span className="tabular-nums text-xs font-semibold opacity-80">
+                ({savedItems.length})
               </span>
             )}
           </button>
         </div>
       </div>
 
-      {/* Offline Status Callout when disconnected */}
       {!isOnline && (
-        <div className="p-3.5 rounded-2xl bg-amber-950/40 border border-amber-500/40 text-text-primary text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-              <WifiOff className="w-3.5 h-3.5" />
-            </div>
-            <div>
-              <span className="font-bold text-amber-300 uppercase tracking-wider block">Offline Reading Active</span>
-              <span className="text-text-secondary">
-                All Hadiths, Tafsir commentaries, Arabic learning lessons, and Prophetic conduct records are stored offline.
-              </span>
-            </div>
-          </div>
-          <div className="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold shrink-0 flex items-center gap-1 self-start sm:self-auto">
-            <CheckCircle2 className="w-3 h-3" />
-            <span>Available Offline</span>
-          </div>
+        <div className="p-4 rounded-xl bg-amber-950/30 border border-amber-500/35 text-text-primary font-ui text-sm flex items-center gap-3">
+          <WifiOff className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>Offline reading active — Hadith, Tafsir, Arabic lessons, and Shama’il remain available.</span>
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* SECTION 1: HADITH & TAFSIR                                                */}
-      {/* ========================================================================= */}
+      {/* SECTION 1: HADITH & TAFSIR */}
       {activeSection === 'hadith' && (
-        <div className="space-y-6 animate-in fade-in duration-200">
-          {/* Filter & Search Bar */}
-          <div className="space-y-3.5">
-            <div className="flex flex-col sm:flex-row gap-3">
+        <div className="space-y-6">
+          <div className="space-y-3">
+            <div className="flex flex-col md:flex-row gap-3">
               <div className="relative flex-1">
-                <Search className="w-5 h-5 text-accent-gold/70 absolute left-4 top-1/2 -translate-y-1/2" />
+                <Search className="w-5 h-5 text-text-muted absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search by keyword, book (e.g. Bukhari, Tirmidhi, intentions, patience)..."
-                  className="w-full bg-bg-card border border-accent-gold/45 rounded-2xl pl-12 pr-4 py-3 text-sm sm:text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
+                  placeholder="Search by keyword, book, or topic (e.g. Bukhari, patience, intention)..."
+                  className="w-full bg-bg-card border border-[var(--border-subtle)] rounded-xl pl-12 pr-4 py-3 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold font-ui"
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 bg-bg-card/90 border border-accent-gold/35 p-1.5 rounded-2xl shrink-0 self-start sm:self-auto">
+              <div className="flex items-center gap-1 bg-bg-card border border-[var(--border-subtle)] p-1 rounded-xl shrink-0 self-start md:self-auto font-ui text-sm">
                 {(['All', 'Hadith', 'Tafsir'] as const).map((tab) => (
                   <button
                     key={tab}
                     onClick={() => setSelectedType(tab)}
-                    className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all uppercase tracking-wider ${
+                    className={`px-4 py-2 rounded-lg font-medium transition-colors cursor-pointer ${
                       selectedType === tab
-                        ? 'bg-accent-gold/25 text-accent-gold border border-accent-gold/60 shadow-xs'
+                        ? 'bg-accent-gold text-bg-primary font-semibold'
                         : 'text-text-secondary hover:text-text-primary'
                     }`}
                   >
@@ -236,19 +203,16 @@ export function LibraryView({
               </div>
             </div>
 
-            {/* Category Buttons */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-              <span className="text-xs font-bold text-accent-gold uppercase tracking-wider mr-1 shrink-0">
-                Topic:
-              </span>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none font-ui text-sm">
+              <span className="text-text-muted mr-1 shrink-0">Topic:</span>
               {categories.map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap border ${
+                  className={`px-3.5 py-1.5 rounded-lg font-medium transition-colors whitespace-nowrap border cursor-pointer ${
                     selectedCategory === cat
-                      ? 'bg-accent-gold text-bg-primary font-bold border-accent-gold'
-                      : 'bg-bg-card text-text-secondary border-accent-gold/25 hover:border-accent-gold/50'
+                      ? 'bg-accent-gold text-bg-primary border-accent-gold font-semibold'
+                      : 'bg-bg-card text-text-secondary border-[var(--border-subtle)] hover:border-accent-gold/40'
                   }`}
                 >
                   {cat}
@@ -257,41 +221,37 @@ export function LibraryView({
             </div>
           </div>
 
-          {/* Items Feed */}
           <div className="space-y-5">
             {filteredItems.map((item) => {
               const isSaved = savedItems.includes(item.id);
               return (
-                <OrnamentedCard key={item.id} className="p-5 sm:p-7 space-y-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-accent-gold/20 text-accent-gold border border-accent-gold/40 uppercase tracking-wider">
-                        {item.type}
-                      </span>
-                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-bg-primary text-text-secondary border border-accent-gold/20">
-                        {item.category}
-                      </span>
+                <OrnamentedCard key={item.id} className="p-6 sm:p-8 space-y-5">
+                  <div className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+                    <div className="font-ui text-sm font-medium text-accent-gold">
+                      {item.type} · {item.category}
                       {item.grading && (
-                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                          {item.grading}
-                        </span>
+                        <span className="text-text-muted font-normal"> · {item.grading}</span>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-2">
                       <button
                         onClick={() => handleShare(item)}
-                        className="p-2 text-text-secondary hover:text-accent-gold rounded-xl hover:bg-bg-primary transition-colors border border-accent-gold/20"
+                        className="p-2 text-text-secondary hover:text-accent-gold rounded-lg hover:bg-bg-inset transition-colors border border-[var(--border-subtle)] cursor-pointer"
                         title="Copy text & citation"
                       >
-                        {copiedId === item.id ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
+                        {copiedId === item.id ? (
+                          <Check className="w-4 h-4 text-accent-gold" />
+                        ) : (
+                          <Share2 className="w-4 h-4" />
+                        )}
                       </button>
                       <button
                         onClick={() => toggleSaved(item.id)}
-                        className={`p-2 rounded-xl transition-colors border ${
+                        className={`p-2 rounded-lg transition-colors border cursor-pointer ${
                           isSaved
-                            ? 'text-accent-gold bg-accent-gold/20 border-accent-gold'
-                            : 'text-text-secondary hover:text-accent-gold hover:bg-bg-primary border-accent-gold/20'
+                            ? 'text-accent-gold bg-accent-gold/15 border-accent-gold/50'
+                            : 'text-text-secondary hover:text-accent-gold hover:bg-bg-inset border-[var(--border-subtle)]'
                         }`}
                         title={isSaved ? 'Remove from saved' : 'Save item'}
                       >
@@ -300,179 +260,158 @@ export function LibraryView({
                     </div>
                   </div>
 
-                  <h3 className="text-lg sm:text-xl font-bold text-text-primary font-serif">
+                  <h3 className="text-2xl font-display font-semibold text-text-primary">
                     {item.title}
                   </h3>
 
                   {item.arabicExcerpt && (
-                    <div className="text-right text-lg sm:text-xl font-arabic text-accent-gold/95 leading-relaxed pt-1">
+                    <div className="text-right text-2xl sm:text-3xl font-arabic text-accent-gold leading-[2.2]" dir="rtl">
                       {item.arabicExcerpt}
                     </div>
                   )}
 
-                  <BorderedSubPanel className="p-4 sm:p-5 text-sm sm:text-base leading-relaxed text-text-primary italic">
-                    "{item.excerpt}"
+                  <BorderedSubPanel className="text-lg leading-relaxed text-text-primary italic max-w-3xl">
+                    “{item.excerpt}”
                   </BorderedSubPanel>
 
-                  <div className="text-xs text-accent-gold font-medium flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-accent-gold/15">
+                  <div className="font-ui text-sm text-text-muted flex items-center justify-between gap-2 flex-wrap">
                     <span>Source: {item.source}</span>
                     {item.bookNumber && <span>{item.bookNumber}</span>}
                   </div>
 
-                  <div className="space-y-2 pt-1">
-                    <div className="text-xs font-bold uppercase tracking-wider text-accent-gold">
-                      Spiritual Meaning & Context:
+                  <div className="space-y-2 max-w-3xl">
+                    <div className="font-ui text-sm font-semibold text-accent-gold">
+                      Meaning & Context
                     </div>
-                    <p className="text-sm text-text-secondary leading-relaxed">
+                    <p className="text-base sm:text-lg text-text-secondary leading-relaxed">
                       {item.explanation}
                     </p>
                   </div>
 
                   {item.practicalReflection && (
-                    <div className="p-3.5 rounded-xl bg-accent-gold/10 border border-accent-gold/25 text-xs sm:text-sm text-text-primary space-y-1">
-                      <span className="font-bold text-accent-gold uppercase tracking-wider text-[11px] block">
-                        Actionable Practice:
+                    <BorderedSubPanel className="max-w-3xl space-y-1">
+                      <span className="font-ui font-semibold text-accent-gold text-sm block">
+                        Practice for Today
                       </span>
-                      <p className="text-text-secondary leading-relaxed">
+                      <p className="text-base text-text-primary leading-relaxed">
                         {item.practicalReflection}
                       </p>
-                    </div>
+                    </BorderedSubPanel>
                   )}
                 </OrnamentedCard>
               );
             })}
 
             {filteredItems.length === 0 && (
-              <div className="text-center py-12 text-text-secondary bg-bg-card rounded-2xl border border-accent-gold/25">
-                <BookOpen className="w-10 h-10 mx-auto text-accent-gold/40 mb-3" />
-                <p className="text-base font-semibold text-text-primary">No results found</p>
-                <p className="text-xs text-text-muted mt-1">Try another keyword or reset the filter.</p>
+              <div className="text-center py-14 text-text-secondary bg-bg-card rounded-2xl border border-[var(--border-subtle)]">
+                <BookOpen className="w-10 h-10 mx-auto text-accent-gold/50 mb-3" />
+                <p className="text-xl font-display font-semibold text-text-primary">No matching records found</p>
+                <p className="text-base text-text-muted mt-1">Try another keyword or clear the filter.</p>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* SECTION 2: QURANIC ARABIC & TAJWEED (LEARNVIEW INTEGRATED)               */}
-      {/* ========================================================================= */}
-      {activeSection === 'arabic' && (
-        <div className="animate-in fade-in duration-200">
-          <LearnView />
-        </div>
-      )}
+      {/* SECTION 2: QURANIC ARABIC & TAJWEED */}
+      {activeSection === 'arabic' && <LearnView />}
 
-      {/* ========================================================================= */}
-      {/* SECTION 3: PROPHETIC CHARACTER (SHAMA'IL AL-MUHAMMADIYYAH)                */}
-      {/* ========================================================================= */}
+      {/* SECTION 3: PROPHETIC CHARACTER */}
       {activeSection === 'shamail' && (
-        <div className="space-y-6 animate-in fade-in duration-200">
-          {/* Explanation Banner */}
-          <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-emerald-950/50 to-bg-card border border-accent-gold/40 space-y-2.5">
-            <div className="flex items-center gap-2 text-accent-gold text-xs font-bold uppercase tracking-wider">
-              <Heart className="w-4 h-4 fill-accent-gold/30" />
-              <span>Grounded in Authentic Hadith · Not Superficial Motivational Talk</span>
+        <div className="space-y-7">
+          <OrnamentedCard className="p-7 space-y-3">
+            <div className="font-ui text-sm font-medium text-accent-gold flex items-center gap-2">
+              <Heart className="w-4 h-4" />
+              <span>Ash-Shama’il al-Muhammadiyyah · Living Example</span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold font-serif text-text-primary">
-              "His Character Was the Quran" (كَانَ خُلُقُهُ الْقُرْآنَ)
+            <h2 className="text-2xl sm:text-3xl font-display font-semibold text-text-primary">
+              “His Character Was the Quran” (كَانَ خُلُقُهُ الْقُرْآنَ)
             </h2>
-            <p className="text-xs sm:text-sm text-text-secondary leading-relaxed">
-              When Aisha (RA) was asked how the Prophet Muhammad ﷺ behaved in daily life, she answered: <span className="text-accent-gold font-semibold">"His character was the Quran"</span> (Sahih Muslim #746). Every movement, response to provocation, conversation, and family interaction was the living embodiment of the divine book. Recorded by Imam at-Tirmidhi in <span className="italic">Ash-Shama'il</span>, Imam al-Bukhari, and Imam Muslim.
+            <p className="text-base sm:text-lg text-text-secondary leading-relaxed max-w-3xl">
+              Recorded by Imam at-Tirmidhi, Imam al-Bukhari, and Imam Muslim — every interaction, moment of patience, and family kindness from authentic eyewitness testimony.
             </p>
-          </div>
+          </OrnamentedCard>
 
-          {/* Search Bar */}
           <div className="relative">
-            <Search className="w-5 h-5 text-accent-gold/70 absolute left-4 top-1/2 -translate-y-1/2" />
+            <Search className="w-5 h-5 text-text-muted absolute left-4 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={shamailSearch}
               onChange={(e) => setShamailSearch(e.target.value)}
-              placeholder="Search prophetic conduct (e.g. listening, anger, children, home, grief, humility)..."
-              className="w-full bg-bg-card border border-accent-gold/45 rounded-2xl pl-12 pr-4 py-3 text-sm sm:text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
+              placeholder="Search prophetic conduct (e.g. listening, anger, children, grief, humility)..."
+              className="w-full bg-bg-card border border-[var(--border-subtle)] rounded-xl pl-12 pr-4 py-3 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold font-ui"
             />
           </div>
 
-          {/* Prophetic Behaviors List */}
           <div className="space-y-6">
             {filteredShamail.map((b) => (
-              <OrnamentedCard key={b.id} className="p-6 sm:p-8 space-y-5">
-                {/* Header */}
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-accent-gold border border-accent-gold/35 px-2.5 py-0.5 rounded-full bg-accent-gold/10">
-                      Living Sunnah & Character
+              <OrnamentedCard key={b.id} className="p-7 sm:p-9 space-y-6">
+                <div className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
+                  <div className="space-y-1">
+                    <span className="font-ui text-sm font-medium text-accent-gold">
+                      Prophetic Character
                     </span>
-                    <h3 className="text-xl sm:text-2xl font-bold text-text-primary font-serif mt-2">
+                    <h3 className="text-2xl font-display font-semibold text-text-primary">
                       {b.themeTitle}
                     </h3>
-                    <div className="text-xs font-arabic text-accent-gold mt-0.5">
-                      {b.arabicTitle}
-                    </div>
+                    <div className="font-arabic text-xl text-accent-gold">{b.arabicTitle}</div>
                   </div>
 
                   <button
                     onClick={() => handleShareShamail(b)}
-                    className="p-2.5 text-text-secondary hover:text-accent-gold rounded-xl hover:bg-bg-primary transition-colors border border-accent-gold/25 shrink-0"
+                    className="p-2.5 text-text-secondary hover:text-accent-gold rounded-xl hover:bg-bg-inset transition-colors border border-[var(--border-subtle)] shrink-0 cursor-pointer"
                     title="Copy Prophetic Reflection"
                   >
                     {copiedShamailId === b.id ? (
-                      <Check className="w-4 h-4 text-emerald-400" />
+                      <Check className="w-4 h-4 text-accent-gold" />
                     ) : (
                       <Share2 className="w-4 h-4" />
                     )}
                   </button>
                 </div>
 
-                {/* The Exact Daily Behavior */}
-                <div className="p-4 rounded-2xl bg-bg-primary/70 border border-accent-gold/25 space-y-1.5">
-                  <div className="text-xs font-bold uppercase tracking-wider text-accent-gold flex items-center gap-1.5">
-                    <Feather className="w-3.5 h-3.5" />
-                    <span>How He ﷺ Personally Behaved:</span>
+                <div className="space-y-2 max-w-3xl">
+                  <div className="font-ui text-sm font-semibold text-accent-gold flex items-center gap-2">
+                    <Feather className="w-4 h-4" />
+                    <span>How He ﷺ Conducted Himself</span>
                   </div>
-                  <p className="text-sm sm:text-base text-text-primary leading-relaxed font-sans">
+                  <p className="text-lg text-text-primary leading-relaxed">
                     {b.propheticBehavior}
                   </p>
                 </div>
 
-                {/* Authentic Hadith Testimony */}
-                <div className="space-y-2">
-                  <div className="text-xs font-bold uppercase tracking-wider text-text-muted flex items-center justify-between">
-                    <span>Eyewitness Companion Testimony:</span>
-                    <span className="text-accent-gold font-medium">{b.narratorCompanion}</span>
+                <BorderedSubPanel className="space-y-2 max-w-3xl">
+                  <div className="font-ui text-sm text-text-muted flex items-center justify-between flex-wrap gap-2">
+                    <span>Companion Testimony · {b.narratorCompanion}</span>
+                    <span>{b.hadithCitation}</span>
                   </div>
-                  <BorderedSubPanel className="p-4 sm:p-5 text-sm sm:text-base leading-relaxed text-text-primary italic">
-                    "{b.hadithNarrative}"
-                  </BorderedSubPanel>
-                  <div className="text-xs text-accent-gold/90 font-mono">
-                    Citation: {b.hadithCitation}
-                  </div>
-                </div>
+                  <p className="text-lg leading-relaxed text-text-primary italic">
+                    “{b.hadithNarrative}”
+                  </p>
+                </BorderedSubPanel>
 
-                {/* Quranic Root Verse */}
-                <div className="p-4 rounded-2xl bg-accent-gold/10 border border-accent-gold/30 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-accent-gold uppercase tracking-wider">
-                    <span>The Quranic Root of This Behavior:</span>
+                <div className="p-5 rounded-xl bg-bg-inset border border-[var(--border-subtle)] space-y-2 max-w-3xl">
+                  <div className="flex items-center justify-between font-ui text-sm font-semibold text-accent-gold">
+                    <span>Quranic Anchor</span>
                     <span>{b.quranicFoundation.surahCitation}</span>
                   </div>
-                  <div className="text-right text-base sm:text-lg font-arabic text-text-primary leading-relaxed">
+                  <div className="text-right text-2xl font-arabic text-accent-gold leading-[2.2]" dir="rtl">
                     {b.quranicFoundation.verseText}
                   </div>
-                  <p className="text-xs sm:text-sm text-text-secondary italic">
-                    "{b.quranicFoundation.translation}"
+                  <p className="text-base text-text-secondary italic">
+                    “{b.quranicFoundation.translation}”
                   </p>
                 </div>
 
-                {/* Daily Actionable Practice */}
-                <div className="p-4 rounded-2xl bg-emerald-950/30 border border-emerald-500/30 space-y-1.5">
-                  <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Walk in His Footsteps Today:</span>
-                  </span>
-                  <p className="text-sm text-text-primary leading-relaxed">
+                <div className="space-y-2 max-w-3xl pt-1">
+                  <div className="font-ui text-sm font-semibold text-accent-gold flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Walk in His Footsteps Today</span>
+                  </div>
+                  <p className="text-base sm:text-lg text-text-primary leading-relaxed">
                     {b.dailyActionablePractice}
                   </p>
-                  <p className="text-xs text-text-muted italic pt-1 border-t border-emerald-500/20">
+                  <p className="text-base text-text-muted italic pt-1">
                     Contemplation: {b.reflectionQuestion}
                   </p>
                 </div>
@@ -480,17 +419,16 @@ export function LibraryView({
             ))}
 
             {filteredShamail.length === 0 && (
-              <div className="text-center py-12 text-text-secondary bg-bg-card rounded-2xl border border-accent-gold/25">
-                <Heart className="w-10 h-10 mx-auto text-accent-gold/40 mb-3" />
-                <p className="text-base font-semibold text-text-primary">No behaviors found matching search</p>
-                <p className="text-xs text-text-muted mt-1">Try another term such as "speech", "home", or "anger".</p>
+              <div className="text-center py-14 text-text-secondary bg-bg-card rounded-2xl border border-[var(--border-subtle)]">
+                <Heart className="w-10 h-10 mx-auto text-accent-gold/50 mb-3" />
+                <p className="text-xl font-display font-semibold text-text-primary">No results match search</p>
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* 4. Saved Items & Contemplation Journal */}
+      {/* SECTION 4: SAVED ITEMS & JOURNAL */}
       {activeSection === 'saved' && (
         <SavedView
           onOpenSurah={onOpenSurah || (() => {})}
