@@ -534,15 +534,54 @@ app.get('/api/quran/info', (_req: Request, res: Response) => {
 async function setupFrontendMiddleware() {
   const isProduction = process.env.NODE_ENV === 'production';
   const distPath = path.resolve(__dirname, 'dist');
-  const distExists = fs.existsSync(distPath);
+  const distIndexPath = path.resolve(distPath, 'index.html');
 
-  if (!isProduction && !distExists) {
+  // Ensure Service Worker updates immediately without stale HTTP cache
+  app.get('/sw.js', (_req: Request, res: Response, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    next();
+  });
+
+  if (!isProduction) {
     try {
       console.log('[Dev] Starting Vite development server middleware...');
       const vite = await createViteServer({
-        server: { middlewareMode: true },
+        server: {
+          middlewareMode: true,
+          hmr: false,
+          ws: false,
+        },
         appType: 'spa',
       });
+
+      // Keep HMR disabled cleanly in preview/iframe environments without opening unused WebSockets
+      app.get('/@vite/client', async (_req: Request, res: Response, next) => {
+        try {
+          const transformed = await vite.transformRequest('/@vite/client');
+          if (transformed && typeof transformed.code === 'string') {
+            const safeCode = transformed.code
+              .replace(
+                'console.debug("[vite] connecting...");',
+                'console.debug("[vite] HMR disabled.");'
+              )
+              .replace(
+                /transport\.connect\(createHMRHandler\(handleMessage\)\);?/g,
+                '/* HMR WebSocket disabled */'
+              );
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+            res.type('application/javascript').send(safeCode);
+            return;
+          }
+        } catch {
+          // Fall through to Vite middleware on unexpected transform error
+        }
+        next();
+      });
+
       app.use(vite.middlewares);
       return;
     } catch (viteError) {
@@ -550,40 +589,47 @@ async function setupFrontendMiddleware() {
     }
   }
 
-  // Production mode or fallback if dist exists
-  if (distExists) {
+  // Production mode or fallback if built bundle exists
+  if (fs.existsSync(distIndexPath)) {
     console.log(`[Production] Serving static files from ${distPath}`);
     app.use(express.static(distPath));
-    app.use((_req: Request, res: Response) => {
-      res.sendFile(path.resolve(distPath, 'index.html'));
-    });
-  } else {
-    // Graceful fallback if dist folder does not exist yet
-    app.use((_req: Request, res: Response) => {
-      res.status(200).send(`
-        <!DOCTYPE html>
-        <html lang="en">
-          <head>
-            <meta charset="UTF-8" />
-            <title>Noor Server</title>
-            <style>
-              body { background: #0E1F17; color: #F0E6D2; font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
-              .card { background: #122A1F; border: 1px solid #C9A55C; padding: 2rem; border-radius: 8px; text-align: center; max-width: 500px; }
-              h1 { color: #C9A55C; }
-            </style>
-          </head>
-          <body>
-            <div class="card">
-              <h1>Noor Server Active</h1>
-              <p>The backend server is running successfully on port ${PORT}.</p>
-              <p>If you see this page, please run <code>npm run build</code> to compile the frontend assets.</p>
-              <p><a href="/health" style="color: #C9A55C;">Check Health Status</a></p>
-            </div>
-          </body>
-        </html>
-      `);
+    app.use((_req: Request, res: Response, next) => {
+      if (fs.existsSync(distIndexPath)) {
+        return res.sendFile(distIndexPath, (err) => {
+          if (err) {
+            next(err);
+          }
+        });
+      }
+      return next();
     });
   }
+
+  // Graceful fallback if dist/index.html does not exist yet
+  app.use((_req: Request, res: Response) => {
+    res.status(200).send(`
+      <!DOCTYPE html>
+      <html lang="en">
+        <head>
+          <meta charset="UTF-8" />
+          <title>Noor Server</title>
+          <style>
+            body { background: #121513; color: #F4F1EA; font-family: sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+            .card { background: #1A1E1B; border: 1px solid #C9A55C; padding: 2rem; border-radius: 12px; text-align: center; max-width: 500px; }
+            h1 { color: #C9A55C; }
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <h1>Noor Server Active</h1>
+            <p>The backend server is running successfully on port ${PORT}.</p>
+            <p>Run <code>npm run build</code> to compile the frontend assets.</p>
+            <p><a href="/health" style="color: #C9A55C;">Check Health Status</a></p>
+          </div>
+        </body>
+      </html>
+    `);
+  });
 }
 
 // ============================================================================

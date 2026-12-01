@@ -21,18 +21,116 @@ import { NotificationSettingsModal } from './components/NotificationSettingsModa
 import { useNoor } from './context/NoorContext';
 import { NotificationProvider, useNotifications } from './context/NotificationContext';
 import { startDevotionalScheduler, stopDevotionalScheduler } from './lib/devotionalScheduler';
-import type { Surah } from './lib/content';
+import { surahs, type Surah } from './lib/content';
+
+const VALID_TABS: TabKey[] = ['home', 'sunnah', 'quran', 'stories', 'library', 'reels', 'learn', 'saved', 'profile'];
+
+function parseDeepLinkFromUrl(urlStr?: string): { tab?: TabKey; surahNum?: number; storyId?: string } {
+  try {
+    const parsed = urlStr
+      ? new URL(urlStr, window.location.origin)
+      : new URL(window.location.href);
+    const rawTab = parsed.searchParams.get('tab') as TabKey | null;
+    const rawSurah = parsed.searchParams.get('surah');
+    const rawStory = parsed.searchParams.get('story');
+    const surahNum = rawSurah ? parseInt(rawSurah, 10) : undefined;
+    return {
+      tab: rawTab && VALID_TABS.includes(rawTab) ? rawTab : undefined,
+      surahNum: surahNum && !Number.isNaN(surahNum) ? surahNum : undefined,
+      storyId: rawStory ? rawStory.trim() : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
 
 function NoorApp() {
-  const { appTheme } = useNoor();
+  const { appTheme, recordSectionVisit } = useNoor();
   const { openModal: openNotificationModal } = useNotifications();
-  const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [activeTab, setActiveTab] = useState<TabKey>(() => {
+    const { tab } = parseDeepLinkFromUrl();
+    if (tab === 'saved' || tab === 'learn') return 'library';
+    return tab || 'home';
+  });
   const [activeAudio, setActiveAudio] = useState<ActiveAudioState | null>(null);
   const [isAudioSettingsOpen, setIsAudioSettingsOpen] = useState(false);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
-  const [selectedSurahForDive, setSelectedSurahForDive] = useState<Surah | null>(null);
-  const [libraryInitialSection, setLibraryInitialSection] = useState<'hadith' | 'arabic' | 'shamail' | 'saved'>('hadith');
+  const [selectedSurahForDive, setSelectedSurahForDive] = useState<Surah | null>(() => {
+    const { surahNum } = parseDeepLinkFromUrl();
+    return surahNum ? surahs.find((s) => s.number === surahNum) || null : null;
+  });
+  const [selectedStoryId, setSelectedStoryId] = useState<string | undefined>(() => {
+    const { storyId } = parseDeepLinkFromUrl();
+    return storyId;
+  });
+  const [libraryInitialSection, setLibraryInitialSection] = useState<'hadith' | 'arabic' | 'shamail' | 'saved'>(() => {
+    const { tab } = parseDeepLinkFromUrl();
+    if (tab === 'saved') return 'saved';
+    if (tab === 'learn') return 'arabic';
+    return 'hadith';
+  });
+
+  // Listen for Service Worker notification clicks & browser history navigation
+  useEffect(() => {
+    const applyDeepLink = (urlStr?: string) => {
+      const { tab, surahNum, storyId } = parseDeepLinkFromUrl(urlStr);
+      if (tab === 'saved') {
+        setLibraryInitialSection('saved');
+        setActiveTab('library');
+      } else if (tab === 'learn') {
+        setLibraryInitialSection('arabic');
+        setActiveTab('library');
+      } else if (tab) {
+        setActiveTab(tab);
+      }
+      if (surahNum) {
+        const found = surahs.find((s) => s.number === surahNum);
+        if (found) setSelectedSurahForDive(found);
+      }
+      if (storyId) {
+        setSelectedStoryId(storyId);
+      }
+    };
+
+    const handleSwMessage = (event: MessageEvent) => {
+      if (event.data && event.data.type === 'NOOR_NAVIGATE' && event.data.url) {
+        applyDeepLink(event.data.url);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    };
+
+    const handlePopState = () => applyDeepLink();
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    }
+    window.addEventListener('popstate', handlePopState);
+
+    return () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+      }
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, []);
+
+  // Record meaningful wisdom exploration once per section per day
+  useEffect(() => {
+    const sectionMap: Partial<Record<TabKey, { category: 'quran' | 'wisdom' | 'story' | 'study' | 'reminder'; label: string }>> = {
+      home: { category: 'wisdom', label: 'Daily Inspiration' },
+      sunnah: { category: 'wisdom', label: 'Prophetic Sunnah' },
+      quran: { category: 'quran', label: 'Quran Sanctuary' },
+      stories: { category: 'story', label: 'Prophetic Stories' },
+      library: { category: 'study', label: 'Hadith & Arabic Library' },
+      learn: { category: 'study', label: 'Arabic Study' },
+      reels: { category: 'reminder', label: 'Faith Reminders' },
+    };
+    const info = sectionMap[activeTab];
+    if (info) {
+      recordSectionVisit(activeTab, info.category, info.label);
+    }
+  }, [activeTab, recordSectionVisit]);
 
   // Start background prayer and devotional notifications scheduler
   useEffect(() => {
@@ -46,7 +144,10 @@ function NoorApp() {
     setActiveAudio(state);
   };
 
-  const handleNavigate = (tab: any) => {
+  const handleNavigate = (tab: any, options?: { storyId?: string }) => {
+    if (options?.storyId) {
+      setSelectedStoryId(options.storyId);
+    }
     if (tab === 'saved') {
       setLibraryInitialSection('saved');
       setActiveTab('library');
@@ -125,6 +226,7 @@ function NoorApp() {
 
         {activeTab === 'stories' && (
           <StoriesView
+            initialStoryId={selectedStoryId}
             onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
             onNavigate={handleNavigate}
             onOpenShareModal={() => setIsShareModalOpen(true)}

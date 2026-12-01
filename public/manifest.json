@@ -6,7 +6,7 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "theme_color": "#0E1F17",
   "background_color": "#0E1F17",
   "categories": ["lifestyle", "books", "education"],

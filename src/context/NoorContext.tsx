@@ -24,6 +24,29 @@ export type UserReflection = {
   ayahReference?: string;
 };
 
+export type ActivityCategory =
+  | 'quran'
+  | 'wisdom'
+  | 'story'
+  | 'reflection'
+  | 'study'
+  | 'reminder';
+
+export type DayActivityEntry = {
+  count: number;
+  categories: Partial<Record<ActivityCategory, number>>;
+  recentLabels: string[];
+};
+
+export type ActivityLog = Record<string, DayActivityEntry>;
+
+export function getLocalDateKey(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 type NoorContextType = {
   mood: MoodId;
   setMood: (mood: MoodId) => void;
@@ -44,6 +67,9 @@ type NoorContextType = {
   audioRate: number;
   setAudioRate: (rate: number) => void;
   streakDays: number;
+  activityLog: ActivityLog;
+  recordActivity: (category: ActivityCategory, label?: string) => void;
+  recordSectionVisit: (section: string, category: ActivityCategory, label: string) => void;
   userReflections: UserReflection[];
   addUserReflection: (mood: MoodId, text: string, ayahReference?: string) => void;
   reels: ReelItem[];
@@ -148,7 +174,38 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
   });
 
   const [audioRate, setAudioRate] = useState<number>(1.0);
-  const [streakDays] = useState<number>(3);
+
+  const [activityLog, setActivityLog] = useState<ActivityLog>(() => {
+    try {
+      const stored = localStorage.getItem(`${STORAGE_PREFIX}activity_log`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === 'object') {
+          return parsed as ActivityLog;
+        }
+      }
+    } catch {}
+    return {};
+  });
+
+  const streakDays = React.useMemo(() => {
+    let streak = 0;
+    const cursor = new Date();
+    const todayKey = getLocalDateKey(cursor);
+    if (!activityLog[todayKey] || activityLog[todayKey].count === 0) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    for (let i = 0; i < 365; i++) {
+      const key = getLocalDateKey(cursor);
+      if (activityLog[key] && activityLog[key].count > 0) {
+        streak++;
+        cursor.setDate(cursor.getDate() - 1);
+      } else {
+        break;
+      }
+    }
+    return streak;
+  }, [activityLog]);
 
   const [userReflections, setUserReflections] = useState<UserReflection[]>(() => {
     try {
@@ -288,20 +345,72 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, [pendingReels]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(`${STORAGE_PREFIX}activity_log`, JSON.stringify(activityLog));
+    } catch {}
+  }, [activityLog]);
+
+  const recordActivity = useCallback((category: ActivityCategory, label?: string) => {
+    const todayKey = getLocalDateKey();
+    setActivityLog((prev) => {
+      const existing = prev[todayKey] || { count: 0, categories: {}, recentLabels: [] };
+      const nextLabels = label
+        ? [label, ...existing.recentLabels.filter((item) => item !== label)].slice(0, 6)
+        : existing.recentLabels;
+      return {
+        ...prev,
+        [todayKey]: {
+          count: existing.count + 1,
+          categories: {
+            ...existing.categories,
+            [category]: (existing.categories[category] || 0) + 1,
+          },
+          recentLabels: nextLabels,
+        },
+      };
+    });
+  }, []);
+
+  const recordSectionVisit = useCallback(
+    (section: string, category: ActivityCategory, label: string) => {
+      const todayKey = getLocalDateKey();
+      const visitStorageKey = `${STORAGE_PREFIX}visit_${todayKey}_${section}`;
+      try {
+        if (sessionStorage.getItem(visitStorageKey) || localStorage.getItem(visitStorageKey)) {
+          return;
+        }
+        sessionStorage.setItem(visitStorageKey, '1');
+        localStorage.setItem(visitStorageKey, '1');
+      } catch {}
+      recordActivity(category, label);
+    },
+    [recordActivity]
+  );
+
   const toggleSaved = (id: string) => {
-    setSavedItems((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
+    const alreadySaved = savedItems.includes(id);
+    setSavedItems((prev) => (alreadySaved ? prev.filter((i) => i !== id) : [...prev, id]));
+    if (!alreadySaved) {
+      recordActivity('wisdom', 'Bookmarked Wisdom');
+    }
   };
 
   const isSaved = (id: string) => savedItems.includes(id);
 
   const toggleLesson = (id: string) => {
-    setCompletedLessons((prev) => (prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]));
+    const alreadyDone = completedLessons.includes(id);
+    setCompletedLessons((prev) => (alreadyDone ? prev.filter((i) => i !== id) : [...prev, id]));
+    if (!alreadyDone) {
+      recordActivity('study', 'Completed Lesson');
+    }
   };
 
   const isLessonCompleted = (id: string) => completedLessons.includes(id);
 
   const markSurahRead = (id: string) => {
     setReadSurahs((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    recordActivity('quran', `Surah ${id}`);
   };
 
   const addUserReflection = (moodKey: MoodId, text: string, ayahReference?: string) => {
@@ -313,6 +422,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       ayahReference,
     };
     setUserReflections((prev) => [newRef, ...prev]);
+    recordActivity('reflection', ayahReference ? `Reflection · ${ayahReference}` : 'Personal Reflection');
   };
 
   const toggleLikeReel = (reelId: string) => {
@@ -321,6 +431,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       setReels((current) =>
         current.map((r) => (r.id === reelId ? { ...r, likesCount: isLiked ? r.likesCount - 1 : r.likesCount + 1 } : r))
       );
+      if (!isLiked) {
+        recordActivity('reminder', 'Faith Reminder');
+      }
       return isLiked ? prev.filter((id) => id !== reelId) : [...prev, reelId];
     });
   };
@@ -332,6 +445,7 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
       likesCount: 1,
     };
     setPendingReels((prev) => [item, ...prev]);
+    recordActivity('reminder', 'Shared Reminder');
   };
 
   const approveReel = (id: string) => {
@@ -364,6 +478,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         audioRate,
         setAudioRate,
         streakDays,
+        activityLog,
+        recordActivity,
+        recordSectionVisit,
         userReflections,
         addUserReflection,
         reels,

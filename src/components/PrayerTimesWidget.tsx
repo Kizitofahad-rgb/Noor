@@ -590,10 +590,18 @@ export function PrayerTimesWidget() {
   const prayerSchedule = useMemo(() => {
     if (!prayerTimesToday) return null;
 
+    const isFriday = now.getDay() === 5;
     const list = [
       { key: 'fajr', name: 'Fajr', arabic: 'الفجر', subtitle: 'Dawn prayer', time: prayerTimesToday.fajr, icon: Moon },
       { key: 'sunrise', name: 'Sunrise', arabic: 'الشروق', subtitle: 'Ishraq limit', time: prayerTimesToday.sunrise, icon: Sunrise, isNotSalat: true },
-      { key: 'dhuhr', name: 'Dhuhr', arabic: 'الظهر', subtitle: 'Midday prayer', time: prayerTimesToday.dhuhr, icon: Sun },
+      {
+        key: 'dhuhr',
+        name: isFriday ? 'Jumu‘ah' : 'Dhuhr',
+        arabic: isFriday ? 'الجمعة' : 'الظهر',
+        subtitle: isFriday ? 'Friday congregation' : 'Midday prayer',
+        time: prayerTimesToday.dhuhr,
+        icon: Sun,
+      },
       { key: 'asr', name: 'Asr', arabic: 'العصر', subtitle: 'Afternoon prayer', time: prayerTimesToday.asr, icon: Sun },
       { key: 'maghrib', name: 'Maghrib', arabic: 'المغرب', subtitle: 'Sunset prayer', time: prayerTimesToday.maghrib, icon: Sunset },
       { key: 'isha', name: 'Isha', arabic: 'العشاء', subtitle: 'Night prayer', time: prayerTimesToday.isha, icon: Moon },
@@ -638,7 +646,7 @@ export function PrayerTimesWidget() {
     } else if (currentTimeMs >= prayerTimesToday.sunrise.getTime() && currentTimeMs < prayerTimesToday.dhuhr.getTime()) {
       currentActive = 'Duha (Post-Sunrise)';
     } else if (currentTimeMs >= prayerTimesToday.dhuhr.getTime() && currentTimeMs < prayerTimesToday.asr.getTime()) {
-      currentActive = 'Dhuhr';
+      currentActive = isFriday ? 'Jumu‘ah' : 'Dhuhr';
     } else if (currentTimeMs >= prayerTimesToday.asr.getTime() && currentTimeMs < prayerTimesToday.maghrib.getTime()) {
       currentActive = 'Asr';
     } else if (currentTimeMs >= prayerTimesToday.maghrib.getTime() && currentTimeMs < prayerTimesToday.isha.getTime()) {

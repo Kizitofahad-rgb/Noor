@@ -31,6 +31,11 @@ export interface NotificationPreferences {
   eveningAdhkar?: boolean;
   fridayKahf?: boolean;
   quranStreak?: boolean;
+  wisdomNudges?: boolean;
+  wisdomIntervalHours?: number; // 2, 3, 4, or 6
+  quietHoursStart?: number; // 0-23 local hour (default 22)
+  quietHoursEnd?: number; // 0-23 local hour (default 7)
+  timezoneOffsetMinutes?: number; // JS Date.getTimezoneOffset()
   dailyTime?: string; // e.g. "07:00"
 }
 
@@ -92,6 +97,10 @@ export async function saveSubscription(
       eveningAdhkar: true,
       fridayKahf: true,
       quranStreak: true,
+      wisdomNudges: true,
+      wisdomIntervalHours: 3,
+      quietHoursStart: 22,
+      quietHoursEnd: 7,
       dailyTime: '07:00',
       ...preferences,
     },
@@ -163,7 +172,8 @@ export interface PushPayload {
   url?: string;
   icon?: string;
   tag?: string;
-  category?: 'prayer' | 'daily' | 'friday' | 'adhkar' | 'streak' | 'general';
+  renotify?: boolean;
+  category?: 'prayer' | 'daily' | 'friday' | 'adhkar' | 'streak' | 'wisdom' | 'general';
 }
 
 export async function sendPushToSubscription(
@@ -181,9 +191,10 @@ export async function sendPushToSubscription(
   const payloadString = JSON.stringify({
     title: payload.title,
     body: payload.body,
-    url: payload.url || '/',
+    url: payload.url || '/?tab=home',
     icon: payload.icon || '/pwa-192x192.png',
     tag: payload.tag || `noor-${payload.category || 'reminder'}-${Date.now()}`,
+    renotify: Boolean(payload.renotify),
     category: payload.category || 'general',
   });
 
@@ -205,11 +216,12 @@ export async function sendPushToSubscription(
 
 export async function sendTestNotification(endpoint?: string): Promise<{ success: boolean; count: number }> {
   const payload: PushPayload = {
-    title: 'Noor · Sacred Reminder Connected ✨',
-    body: 'Your phone is now successfully linked to receive prayer Adhan times, daily Quranic reflections, and blessed reminders directly on your lock screen.',
-    url: '/',
+    title: 'Noor · Notifications Connected',
+    body: 'You will now receive calming words of wisdom, daily verses, and prayer reminders right on your screen.',
+    url: '/?tab=home',
     category: 'general',
     tag: 'noor-test-notification',
+    renotify: true,
   };
 
   if (endpoint) {

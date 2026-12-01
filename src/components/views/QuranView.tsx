@@ -17,6 +17,7 @@ import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 import { OfflineSanctuaryBanner } from '../OfflineSanctuaryBanner';
 import type { ActiveAudioState } from '../AudioPlayerBar';
 import { OrnamentedCard, BorderedSubPanel } from '../Ornamentation';
+import quranManuscriptArtImg from '@/assets/images/quran_manuscript_art_1794592189419.jpg';
 
 export function QuranView({
   onOpenSurah,
@@ -143,7 +144,7 @@ export function QuranView({
           <div className="lg:col-span-5 relative min-h-[220px] bg-bg-inset overflow-hidden">
             {!heroImgFailed ? (
               <img
-                src="/src/assets/images/quran_manuscript_art_1794592189419.jpg"
+                src={quranManuscriptArtImg}
                 alt="Illuminated Quran manuscript open on a wooden lectern"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}

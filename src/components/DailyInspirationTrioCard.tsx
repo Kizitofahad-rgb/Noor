@@ -24,7 +24,7 @@ import { OrnamentedCard, BorderedSubPanel } from './Ornamentation';
 
 interface DailyInspirationTrioCardProps {
   onOpenSurah?: (surah: Surah) => void;
-  onNavigate?: (tab: any) => void;
+  onNavigate?: (tab: any, options?: { storyId?: string }) => void;
   onPlayAudio?: (state: ActiveAudioState) => void;
 }
 
@@ -90,7 +90,7 @@ export function DailyInspirationTrioCard({
 
   const handleOpenStory = () => {
     if (onNavigate) {
-      onNavigate('stories');
+      onNavigate('stories', { storyId: currentInspiration.story.prophetId });
     }
   };
 

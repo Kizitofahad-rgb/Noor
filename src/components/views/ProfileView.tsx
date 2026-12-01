@@ -28,6 +28,7 @@ import { useNoor, type TextScaleId } from '@/context/NoorContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
 import { OrnamentedCard, BorderedSubPanel } from '../Ornamentation';
+import { SpiritualActivityTracker } from '../SpiritualActivityTracker';
 import { surahs, type Surah } from '@/lib/content';
 
 interface ProfileViewProps {
@@ -58,8 +59,8 @@ export function ProfileView({ onOpenSurah, onNavigate, onOpenShareModal }: Profi
 
   if (!user) {
     return (
-      <div className="max-w-3xl mx-auto space-y-8 pb-16 text-text-primary">
-        <OrnamentedCard className="p-8 sm:p-12 text-center space-y-6">
+      <div className="max-w-6xl mx-auto space-y-8 pb-16 text-text-primary">
+        <OrnamentedCard className="max-w-3xl mx-auto p-8 sm:p-12 text-center space-y-6">
           <div className="w-16 h-16 rounded-2xl bg-bg-inset border border-[var(--border-subtle)] flex items-center justify-center text-accent-gold mx-auto">
             <User className="w-8 h-8" />
           </div>
@@ -93,6 +94,8 @@ export function ProfileView({ onOpenSurah, onNavigate, onOpenShareModal }: Profi
             </button>
           </div>
         </OrnamentedCard>
+
+        <SpiritualActivityTracker onNavigate={onNavigate} />
       </div>
     );
   }
@@ -250,7 +253,7 @@ export function ProfileView({ onOpenSurah, onNavigate, onOpenShareModal }: Profi
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-bg-inset hover:bg-bg-primary border border-[var(--border-subtle)] text-accent-gold text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
             >
               <Bell className="w-4 h-4" />
-              <span>{isSubscribed && permission === 'granted' ? 'Alerts ON' : 'Phone Alerts'}</span>
+              <span>{isSubscribed && permission === 'granted' ? 'Alerts ON' : 'Desktop Alerts'}</span>
             </button>
 
             {!isInstalled && isInstallable && (
@@ -273,6 +276,13 @@ export function ProfileView({ onOpenSurah, onNavigate, onOpenShareModal }: Profi
           </div>
         </div>
       </OrnamentedCard>
+
+      {/* GitHub-Style Spiritual Activity & Weekly Wisdom Tracker */}
+      <SpiritualActivityTracker
+        userProgress={userProgress}
+        userReels={userReels}
+        onNavigate={onNavigate}
+      />
 
       {/* Global Typography Scale & Sanctuary Appearance */}
       <OrnamentedCard className="p-7 sm:p-8 space-y-6">
@@ -372,19 +382,19 @@ export function ProfileView({ onOpenSurah, onNavigate, onOpenShareModal }: Profi
         </div>
       </OrnamentedCard>
 
-      {/* Phone Alerts Summary */}
+      {/* Desktop & Device Alerts Summary */}
       <OrnamentedCard className="p-7 sm:p-8 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
           <div className="space-y-1">
             <div className="font-ui text-sm font-medium text-accent-gold flex items-center gap-2">
               <Smartphone className="w-4 h-4" />
-              <span>Device Notifications</span>
+              <span>Desktop & Device Notifications</span>
             </div>
             <h3 className="text-2xl font-display font-semibold text-text-primary">
-              Prayer & Reminder Alerts
+              Words of Wisdom & Prayer Alerts
             </h3>
             <p className="text-base text-text-secondary">
-              Receive prayer calls, daily verse reminders, and Friday Al-Kahf prompts.
+              Receive calming wisdom nudges throughout your day, prayer calls, and daily Quran reminders.
             </p>
           </div>
 
@@ -408,23 +418,23 @@ export function ProfileView({ onOpenSurah, onNavigate, onOpenShareModal }: Profi
           </div>
 
           <div className="p-4 rounded-xl bg-bg-inset border border-[var(--border-subtle)] space-y-1">
-            <span className="text-text-muted text-xs block">Five Prayers</span>
-            <span className="font-semibold text-text-primary">
-              {preferences.prayerTimes ? 'Active' : 'Paused'}
+            <span className="text-text-muted text-xs block">Wisdom Nudges</span>
+            <span className="font-semibold text-text-primary tabular-nums">
+              {preferences.wisdomNudges ? `Every ${preferences.wisdomIntervalHours || 3}h` : 'Paused'}
             </span>
           </div>
 
           <div className="p-4 rounded-xl bg-bg-inset border border-[var(--border-subtle)] space-y-1">
             <span className="text-text-muted text-xs block">Daily Ayah</span>
-            <span className="font-semibold text-text-primary">
+            <span className="font-semibold text-text-primary tabular-nums">
               {preferences.dailyAyah ? `Active (${preferences.dailyTime})` : 'Paused'}
             </span>
           </div>
 
           <div className="p-4 rounded-xl bg-bg-inset border border-[var(--border-subtle)] space-y-1">
-            <span className="text-text-muted text-xs block">Friday Al-Kahf</span>
+            <span className="text-text-muted text-xs block">Five Prayers</span>
             <span className="font-semibold text-text-primary">
-              {preferences.fridayKahf ? 'Active' : 'Paused'}
+              {preferences.prayerTimes ? 'Active' : 'Paused'}
             </span>
           </div>
         </div>

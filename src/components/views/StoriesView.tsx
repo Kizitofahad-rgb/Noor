@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   BookOpen,
   Sparkles,
@@ -15,17 +15,26 @@ import {
 } from 'lucide-react';
 import { prophetStories, type QuranEvidenceItem } from '@/lib/storiesData';
 import { surahs, type Surah } from '@/lib/content';
+import { isJumuahBlessedWindow } from '@/lib/jumuahData';
 import { StoryAudioPlayer } from '../StoryAudioPlayer';
 import { OrnamentedCard, BorderedSubPanel, SectionDivider } from '../Ornamentation';
+import propheticChroniclesHorizonImg from '@/assets/images/prophetic_chronicles_horizon_1794592190688.jpg';
 
 interface StoriesViewProps {
+  initialStoryId?: string;
   onOpenSurah?: (surah: Surah) => void;
   onNavigate?: (tab: any) => void;
   onOpenShareModal?: () => void;
 }
 
-export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: StoriesViewProps) {
-  const [selectedStoryId, setSelectedStoryId] = useState<string>('adam');
+export function StoriesView({ initialStoryId, onOpenSurah, onNavigate, onOpenShareModal }: StoriesViewProps) {
+  const isBlessedJumuah = isJumuahBlessedWindow();
+  const [selectedStoryId, setSelectedStoryId] = useState<string>(() => {
+    if (initialStoryId && prophetStories.some((s) => s.id === initialStoryId)) {
+      return initialStoryId;
+    }
+    return isBlessedJumuah ? 'ashab-al-kahf' : 'adam';
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [storyCategory, setStoryCategory] = useState<
     'All' | 'Early' | 'Patriarchs' | 'Kings & Sages' | 'Seal'
@@ -35,6 +44,13 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
 
   const storyDetailRef = useRef<HTMLDivElement>(null);
   const activeStory = prophetStories.find((s) => s.id === selectedStoryId) || prophetStories[0];
+
+  useEffect(() => {
+    if (initialStoryId && prophetStories.some((s) => s.id === initialStoryId)) {
+      setSelectedStoryId(initialStoryId);
+      setActiveSectionId(undefined);
+    }
+  }, [initialStoryId]);
 
   const handleSelectStory = (storyId: string) => {
     setSelectedStoryId(storyId);
@@ -138,7 +154,7 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
           <div className="lg:col-span-5 relative min-h-[220px] bg-bg-inset overflow-hidden">
             {!heroImgFailed ? (
               <img
-                src="/src/assets/images/prophetic_chronicles_horizon_1794592190688.jpg"
+                src={propheticChroniclesHorizonImg}
                 alt="Golden twilight over quiet ancient desert dunes and mountain horizon"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
@@ -159,6 +175,41 @@ export function StoriesView({ onOpenSurah, onNavigate, onOpenShareModal }: Stori
           </div>
         </div>
       </section>
+
+      {/* Friday Surah Al-Kahf Companion Strip */}
+      {isBlessedJumuah && (
+        <div className="rounded-2xl bg-bg-card border border-accent-gold/45 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="font-ui text-sm font-semibold text-accent-gold flex items-center gap-2">
+              <Sparkles className="w-4 h-4 shrink-0" />
+              <span>Jumu‘ah Story Spotlight · Surah Al-Kahf Companion</span>
+            </div>
+            <p className="font-ui text-sm sm:text-base text-text-secondary">
+              On Fridays, immerse in the chronicle of the Companions of the Cave (Ashab al-Kahf) and recite Surah Al-Kahf (Ch. 18).
+            </p>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {activeStory.id !== 'ashab-al-kahf' && (
+              <button
+                onClick={() => handleSelectStory('ashab-al-kahf')}
+                className="px-4 py-2 rounded-xl bg-bg-inset hover:bg-accent-gold hover:text-bg-primary border border-[var(--border-subtle)] text-accent-gold font-ui text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Open Cave Story
+              </button>
+            )}
+            <button
+              onClick={() => {
+                const kahf = surahs.find((s) => s.number === 18);
+                if (kahf && onOpenSurah) onOpenSurah(kahf);
+                else if (onNavigate) onNavigate('quran');
+              }}
+              className="px-4 py-2 rounded-xl bg-accent-gold hover:bg-accent-gold-dim text-bg-primary font-ui text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              Read Surah Al-Kahf
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Search & Story Index */}
       <div className="space-y-4">

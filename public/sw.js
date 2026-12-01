@@ -1,10 +1,10 @@
-// Noor Progressive Web App Service Worker (v2 - Offline Sanctuary Edition)
-const STATIC_CACHE = 'noor-static-v2';
-const DYNAMIC_CACHE = 'noor-dynamic-v2';
-const QURAN_CACHE = 'noor-quran-v2';
-const LIBRARY_CACHE = 'noor-library-v2';
-const AUDIO_CACHE = 'noor-audio-v2';
-const FONTS_CACHE = 'noor-fonts-v2';
+// Noor Progressive Web App Service Worker (v4 - Desktop & Offline Sanctuary Edition)
+const STATIC_CACHE = 'noor-static-v4';
+const DYNAMIC_CACHE = 'noor-dynamic-v4';
+const QURAN_CACHE = 'noor-quran-v4';
+const LIBRARY_CACHE = 'noor-library-v4';
+const AUDIO_CACHE = 'noor-audio-v4';
+const FONTS_CACHE = 'noor-fonts-v4';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -63,6 +63,27 @@ self.addEventListener('fetch', (event) => {
 
   // Skip non-GET requests (e.g. POST, PUT, DELETE authentication or submission requests)
   if (request.method !== 'GET') {
+    return;
+  }
+
+  // Never intercept or cache Vite dev/HMR modules, source files, or non-offline API routes
+  if (
+    url.pathname.startsWith('/@vite') ||
+    url.pathname.startsWith('/@react-refresh') ||
+    url.pathname.startsWith('/@fs/') ||
+    url.pathname.startsWith('/@id/') ||
+    url.pathname.startsWith('/node_modules/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname === '/sw.js' ||
+    url.searchParams.has('v') ||
+    url.searchParams.has('t') ||
+    url.searchParams.has('import') ||
+    url.searchParams.has('direct') ||
+    url.searchParams.has('html-proxy') ||
+    (url.pathname.startsWith('/api/') &&
+      !url.pathname.includes('/api/quran') &&
+      !url.pathname.includes('/api/library'))
+  ) {
     return;
   }
 
@@ -236,41 +257,41 @@ self.addEventListener('fetch', (event) => {
 // 7. PUSH NOTIFICATIONS & NATIVE PHONE LOCK SCREEN ALERTS
 // ============================================================================
 
-// Push Event: triggers when server sends a native push alert to the phone
+// Push Event: triggers when server sends a native push alert to Windows Desktop or phone
 self.addEventListener('push', (event) => {
   let data = {};
   if (event.data) {
     try {
       data = event.data.json();
     } catch {
-      data = { title: 'Noor · Sacred Reminder', body: event.data.text() };
+      data = { title: 'Noor · Words of Wisdom', body: event.data.text() };
     }
   }
 
-  const title = data.title || 'Noor · Sacred Reminder';
+  const title = data.title || 'Noor · Words of Wisdom';
   const options = {
-    body: data.body || 'A blessed moment of remembrance awaits you in Noor.',
+    body: data.body || 'Pause for a quiet moment of wisdom and remembrance in Noor.',
     icon: data.icon || '/pwa-192x192.png',
     badge: '/icon.svg',
     image: data.image || undefined,
     tag: data.tag || 'noor-devotional-notification',
-    renotify: true,
+    renotify: Boolean(data.renotify),
     vibrate: [150, 75, 150],
     data: {
-      url: data.url || '/',
+      url: data.url || '/?tab=home',
       timestamp: Date.now(),
       category: data.category || 'general',
     },
     actions: [
-      { action: 'open', title: 'Open Noor 📖' },
-      { action: 'dismiss', title: 'Dismiss' },
+      { action: 'open', title: 'Read Wisdom' },
+      { action: 'dismiss', title: 'Later' },
     ],
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
-// Notification Click Event: handles tap on phone banner or action buttons
+// Notification Click Event: opens or focuses Noor directly on the wisdom section
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
@@ -278,21 +299,26 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
-  const targetPath = event.notification.data?.url || '/';
+  const targetPath = event.notification.data?.url || '/?tab=home';
   const fullTargetUrl = new URL(targetPath, self.location.origin).href;
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Focus existing window if open
+      // Focus existing Noor window/tab and navigate cleanly via postMessage + navigate fallback
       for (const client of clientList) {
         if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          if ('navigate' in client) {
-            client.navigate(fullTargetUrl);
+          try {
+            client.postMessage({ type: 'NOOR_NAVIGATE', url: fullTargetUrl });
+          } catch {}
+          if ('navigate' in client && client.url !== fullTargetUrl) {
+            try {
+              client.navigate(fullTargetUrl);
+            } catch {}
           }
           return client.focus();
         }
       }
-      // Otherwise open a new window
+      // Otherwise open a new window straight to the wisdom URL
       if (clients.openWindow) {
         return clients.openWindow(fullTargetUrl);
       }

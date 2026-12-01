@@ -28,6 +28,15 @@ export const dynamicGreetings: DynamicGreeting[] = [
     ayahReference: 'Sahih Al-Bukhari · "There is an hour on Friday during which no Muslim servant stands in prayer asking Allah for good except that He grants it."',
     iconType: 'sparkles',
   },
+  {
+    id: 'friday-3',
+    timeSlot: 'friday',
+    badge: 'Salawat & Surah Al-Kahf · صلاة على النبي',
+    headline: 'Illuminate the week between two Fridays with light and Salawat.',
+    subtext: 'Your blessings upon the Messenger ﷺ are presented to him today, and Surah Al-Kahf casts a pillar of spiritual light over the days ahead.',
+    ayahReference: 'Sunan Abi Dawud · "Increase your blessings upon me on Friday, for your blessings are presented to me."',
+    iconType: 'sparkles',
+  },
 
   // --- DAWN / EARLY MORNING (FAJR & DHUHA: 04:00 - 09:59) ---
   {
@@ -176,8 +185,8 @@ export function getContextualGreetings(): DynamicGreeting[] {
   const minute = now.getMinutes();
   const totalMinutes = hour * 60 + minute;
 
-  // Friday Special (between 06:00 and 19:00 on Friday)
-  if (day === 5 && hour >= 6 && hour <= 19) {
+  // Friday & Laylat al-Jumu'ah Special (Thursday 18:00 onward through all of Friday)
+  if (day === 5 || (day === 4 && hour >= 18)) {
     const fridayList = dynamicGreetings.filter((g) => g.timeSlot === 'friday');
     const regularList = dynamicGreetings.filter((g) => g.timeSlot !== 'friday');
     return [...fridayList, ...regularList];

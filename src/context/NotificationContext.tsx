@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { useAuth } from './AuthContext';
+import { triggerWisdomNudgeNow } from '@/lib/devotionalScheduler';
 
 export interface NotificationPreferences {
   prayerTimes: boolean;
@@ -7,6 +7,11 @@ export interface NotificationPreferences {
   eveningAdhkar: boolean;
   fridayKahf: boolean;
   quranStreak: boolean;
+  wisdomNudges: boolean;
+  wisdomIntervalHours: 2 | 3 | 4 | 6;
+  quietHoursStart: number; // local hour 0-23
+  quietHoursEnd: number; // local hour 0-23
+  timezoneOffsetMinutes?: number;
   dailyTime: string; // e.g. "07:00"
 }
 
@@ -16,6 +21,10 @@ export const DEFAULT_PREFERENCES: NotificationPreferences = {
   eveningAdhkar: true,
   fridayKahf: true,
   quranStreak: true,
+  wisdomNudges: true,
+  wisdomIntervalHours: 3,
+  quietHoursStart: 22,
+  quietHoursEnd: 7,
   dailyTime: '07:00',
 };
 
@@ -26,11 +35,14 @@ interface NotificationContextType {
   isSubscribing: boolean;
   preferences: NotificationPreferences;
   isIOS: boolean;
+  isWindows: boolean;
+  isDesktop: boolean;
   isStandalone: boolean;
   enableNotifications: () => Promise<boolean>;
   disableNotifications: () => Promise<boolean>;
   updatePreferences: (newPrefs: Partial<NotificationPreferences>) => Promise<void>;
   sendTestNotification: () => Promise<{ success: boolean; message: string }>;
+  sendWisdomNudge: () => Promise<{ success: boolean; message: string }>;
   isModalOpen: boolean;
   openModal: () => void;
   closeModal: () => void;
@@ -42,7 +54,6 @@ const NotificationContext = createContext<NotificationContextType | null>(null);
 const STORAGE_KEY = 'noor_notification_prefs';
 const SUBSCRIBED_KEY = 'noor_push_subscribed';
 
-// Utility to convert VAPID base64 string to Uint8Array required by pushManager.subscribe
 function urlBase64ToUint8Array(base64String: string) {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
@@ -55,8 +66,6 @@ function urlBase64ToUint8Array(base64String: string) {
 }
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
-
   const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default');
   const [isSupported, setIsSupported] = useState<boolean>(true);
   const [isSubscribed, setIsSubscribed] = useState<boolean>(false);
@@ -67,23 +76,52 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const [preferences, setPreferences] = useState<NotificationPreferences>(() => {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
-      return stored ? { ...DEFAULT_PREFERENCES, ...JSON.parse(stored) } : DEFAULT_PREFERENCES;
+      return stored
+        ? { ...DEFAULT_PREFERENCES, ...JSON.parse(stored) }
+        : DEFAULT_PREFERENCES;
     } catch {
       return DEFAULT_PREFERENCES;
     }
   });
 
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
   const isIOS =
     typeof navigator !== 'undefined' &&
-    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (/iPad|iPhone|iPod/.test(ua) ||
       (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+  const isWindows = /Windows/i.test(ua);
+  const isDesktop = !/Android|iPhone|iPad|iPod|Mobile/i.test(ua);
 
   const isStandalone =
     typeof window !== 'undefined' &&
     (window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true);
 
-  // Check support and current permission on mount
+  const syncSubscriptionWithServer = useCallback(
+    async (sub: PushSubscription, prefsToSync: NotificationPreferences) => {
+      const token = localStorage.getItem('noor_auth_jwt_token');
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+      await fetch('/api/notifications/subscribe', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          subscription: sub.toJSON(),
+          preferences: {
+            ...prefsToSync,
+            timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+          },
+        }),
+      });
+    },
+    []
+  );
+
+  // Check support, permission, and keep server timezone/preferences synced
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
@@ -96,9 +134,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     setIsSupported(true);
     setPermission(Notification.permission);
 
-    // Check existing push subscription
     navigator.serviceWorker.ready
-      .then((reg) => {
+      .then(async (reg) => {
         if ('pushManager' in reg) {
           return reg.pushManager.getSubscription();
         }
@@ -108,6 +145,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         if (sub) {
           setIsSubscribed(true);
           localStorage.setItem(SUBSCRIBED_KEY, 'true');
+          syncSubscriptionWithServer(sub, preferences).catch(() => {});
         } else {
           setIsSubscribed(false);
           localStorage.removeItem(SUBSCRIBED_KEY);
@@ -118,46 +156,45 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       });
   }, []);
 
-  // Sync preferences to localStorage whenever changed
   const updatePreferences = useCallback(
     async (newPrefs: Partial<NotificationPreferences>) => {
+      let mergedSnapshot: NotificationPreferences = {
+        ...preferences,
+        ...newPrefs,
+        timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+      };
+
       setPreferences((prev) => {
-        const updated = { ...prev, ...newPrefs };
+        const updated: NotificationPreferences = {
+          ...prev,
+          ...newPrefs,
+          timezoneOffsetMinutes: new Date().getTimezoneOffset(),
+        };
+        mergedSnapshot = updated;
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-        } catch {
-          // Ignore storage error
-        }
+        } catch {}
         return updated;
       });
 
-      // Update on server if currently subscribed
       if (isSubscribed && 'serviceWorker' in navigator) {
         try {
           const reg = await navigator.serviceWorker.ready;
           const sub = await reg.pushManager.getSubscription();
           if (sub) {
-            await fetch('/api/notifications/subscribe', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                subscription: sub.toJSON(),
-                preferences: newPrefs,
-              }),
-            });
+            await syncSubscriptionWithServer(sub, mergedSnapshot);
           }
         } catch (e) {
           console.warn('[Notifications] Failed to update server preferences:', e);
         }
       }
     },
-    [isSubscribed]
+    [isSubscribed, preferences, syncSubscriptionWithServer]
   );
 
-  // Request permission and subscribe device to real phone push notifications
   const enableNotifications = useCallback(async (): Promise<boolean> => {
     if (!isSupported) {
-      alert('Push notifications are not supported on this browser.');
+      setLastTestStatus('Browser notifications are not supported on this browser.');
       return false;
     }
 
@@ -165,19 +202,20 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     setLastTestStatus(null);
 
     try {
-      // 1. Request Notification Permission
       const result = await Notification.requestPermission();
       setPermission(result);
 
       if (result !== 'granted') {
-        setIsSubscribing(false);
+        setLastTestStatus(
+          result === 'denied'
+            ? 'Notifications are blocked in your browser site settings. Click the lock/tune icon in your address bar and allow Notifications for Noor.'
+            : 'Notification permission prompt was dismissed. Tap Enable Alerts when ready.'
+        );
         return false;
       }
 
-      // 2. Ensure Service Worker is active
       const reg = await navigator.serviceWorker.ready;
 
-      // 3. Fetch server's VAPID public key
       let vapidPublicKey = '';
       try {
         const res = await fetch('/api/notifications/vapid-key');
@@ -194,44 +232,34 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
           'BJihx_6EDKbfT62mgxgpXEMLLv8c8IsVJUH2WlajAGxHUK2HobeKxHLKAKKoNYDvg4dZWtqdo4Tkp2b7CyG8rxg';
       }
 
-      // 4. Subscribe with PushManager
-      let subscription = await reg.pushManager.getSubscription();
-      if (!subscription) {
-        subscription = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-        });
+      let subscription: PushSubscription | null = null;
+      if ('pushManager' in reg) {
+        subscription = await reg.pushManager.getSubscription();
+        if (!subscription) {
+          subscription = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+          });
+        }
       }
 
-      // 5. Send subscription to server
-      const token = localStorage.getItem('noor_auth_jwt_token');
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
+      if (subscription) {
+        await syncSubscriptionWithServer(subscription, preferences);
       }
-
-      await fetch('/api/notifications/subscribe', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          subscription: subscription.toJSON(),
-          preferences,
-        }),
-      });
 
       setIsSubscribed(true);
       localStorage.setItem(SUBSCRIBED_KEY, 'true');
 
-      // 6. Show initial confirmation notification directly on the phone
       try {
-        await (reg as any).showNotification('Noor · Phone Notifications Active 🌙', {
-          body: 'Your phone will now receive real-time prayer Adhans, morning Ayah reflections, and sacred reminders.',
+        await (reg as any).showNotification('Noor · Words of Wisdom Enabled', {
+          body: isWindows
+            ? 'Noor will now gently invite you back to your Windows desktop with verses, stories, and calming wisdom throughout the day.'
+            : 'You will now receive calming words of wisdom, daily verses, and prayer alerts.',
           icon: '/pwa-192x192.png',
           badge: '/icon.svg',
           tag: 'noor-welcome-notification',
           renotify: true,
+          data: { url: '/?tab=home' },
         });
       } catch (e) {
         console.warn('Local confirmation notification notice:', e);
@@ -240,13 +268,13 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       return true;
     } catch (err) {
       console.error('[Notifications] Failed to enable notifications:', err);
+      setLastTestStatus('Could not register push subscription in this browser window. Check browser site permissions.');
       return false;
     } finally {
       setIsSubscribing(false);
     }
-  }, [isSupported, preferences]);
+  }, [isSupported, isWindows, preferences, syncSubscriptionWithServer]);
 
-  // Disable push notifications
   const disableNotifications = useCallback(async (): Promise<boolean> => {
     try {
       if ('serviceWorker' in navigator) {
@@ -271,41 +299,78 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     }
   }, []);
 
-  // Send an immediate test notification to the user's phone lock screen
   const sendTestNotification = useCallback(async (): Promise<{ success: boolean; message: string }> => {
     setLastTestStatus('Sending test alert to your device...');
 
     try {
-      // 1. If Service Worker is ready, display a direct native notification on the phone OS
       if ('serviceWorker' in navigator && Notification.permission === 'granted') {
         const reg = await navigator.serviceWorker.ready;
-        await (reg as any).showNotification('Noor · Prayer & Reflection Alert 🔔', {
-          body: 'SubhanAllah! Phone notifications are active. You will receive your prayer times and daily reflections right here.',
+        await (reg as any).showNotification('Noor · Desktop Wisdom Ready', {
+          body: 'Alhamdulillah! Notifications are active. Click any Noor alert to open straight into Quran, Stories, or Sunnah wisdom.',
           icon: '/pwa-192x192.png',
           badge: '/icon.svg',
           vibrate: [200, 100, 200],
           tag: 'noor-test-alert',
           renotify: true,
-          data: { url: '/' },
+          data: { url: '/?tab=home' },
         });
       }
 
-      // 2. Also trigger from server through Web Push
       const res = await fetch('/api/notifications/send-test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
       const data = await res.json();
 
-      const msg = data.success
-        ? 'Test notification sent to your phone! Check your notification bar or lock screen.'
-        : 'Notification triggered directly on your device.';
+      const msg =
+        Notification.permission === 'granted'
+          ? isWindows
+            ? 'Test alert delivered to your Windows Notification Center (bottom-right taskbar).'
+            : 'Test notification delivered to your device.'
+          : data.success
+          ? 'Test notification pushed to subscribed devices.'
+          : 'Please allow notifications in your browser first.';
 
       setLastTestStatus(msg);
-      return { success: true, message: msg };
+      return { success: Notification.permission === 'granted' || Boolean(data.success), message: msg };
     } catch (err) {
       console.error('[Notifications] Test failed:', err);
-      const errMsg = 'Failed to dispatch test notification. Please verify permissions.';
+      const errMsg = 'Failed to dispatch test notification. Please verify browser permissions.';
+      setLastTestStatus(errMsg);
+      return { success: false, message: errMsg };
+    }
+  }, [isWindows]);
+
+  const sendWisdomNudge = useCallback(async (): Promise<{ success: boolean; message: string }> => {
+    setLastTestStatus('Delivering a fresh Words of Wisdom reminder...');
+
+    try {
+      if (Notification.permission === 'granted') {
+        const { ok, wisdom } = await triggerWisdomNudgeNow();
+        if (ok) {
+          const msg = `Sent "${wisdom.title}" — click the notification banner to jump straight into that section.`;
+          setLastTestStatus(msg);
+          return { success: true, message: msg };
+        }
+      }
+
+      const res = await fetch('/api/notifications/trigger-now', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ category: 'wisdomNudges' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        const msg = `Sent "${data.title}" to ${data.count} subscribed device(s).`;
+        setLastTestStatus(msg);
+        return { success: true, message: msg };
+      }
+
+      const fallbackMsg = 'Enable notifications first so Noor can deliver wisdom alerts to your Windows screen.';
+      setLastTestStatus(fallbackMsg);
+      return { success: false, message: fallbackMsg };
+    } catch {
+      const errMsg = 'Could not send wisdom nudge. Check notification permissions.';
       setLastTestStatus(errMsg);
       return { success: false, message: errMsg };
     }
@@ -323,11 +388,14 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         isSubscribing,
         preferences,
         isIOS,
+        isWindows,
+        isDesktop,
         isStandalone,
         enableNotifications,
         disableNotifications,
         updatePreferences,
         sendTestNotification,
+        sendWisdomNudge,
         isModalOpen,
         openModal,
         closeModal,

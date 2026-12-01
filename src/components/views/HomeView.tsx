@@ -37,13 +37,16 @@ import { DailyInspirationTrioCard } from '../DailyInspirationTrioCard';
 import { HomeSunnahReminderCard } from '../HomeSunnahReminderCard';
 import { OfflineSanctuaryBanner } from '../OfflineSanctuaryBanner';
 import { DailyPropheticConductCard } from '../DailyPropheticConductCard';
+import { JumuahSanctuaryCard } from '../JumuahSanctuaryCard';
+import { isJumuahBlessedWindow } from '@/lib/jumuahData';
+import heroSanctuaryArchImg from '@/assets/images/hero_sanctuary_arch_1794592189675.jpg';
 
 export function HomeView({
   onNavigate,
   onOpenSurah,
   onPlayAudio,
 }: {
-  onNavigate: (tab: any) => void;
+  onNavigate: (tab: any, options?: { storyId?: string }) => void;
   onOpenSurah: (surah: Surah) => void;
   onPlayAudio: (state: ActiveAudioState) => void;
 }) {
@@ -171,6 +174,7 @@ export function HomeView({
   const isFirstSurahRead = readSurahs.includes(firstSurah.id);
   const fastInfo = getNextSunnahFastInfo();
   const todayInspiration = getInspirationForDay(new Date().getDay());
+  const isBlessedJumuah = isJumuahBlessedWindow();
 
   const getMoodIcon = (iconName: string) => {
     switch (iconName) {
@@ -310,7 +314,7 @@ export function HomeView({
           <div className="lg:col-span-5 relative min-h-[260px] lg:min-h-full bg-bg-inset overflow-hidden">
             {!heroImgFailed ? (
               <img
-                src="/src/assets/images/hero_sanctuary_arch_1794592189675.jpg"
+                src={heroSanctuaryArchImg}
                 alt="Sunlit sanctuary courtyard archway at dawn"
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
@@ -327,15 +331,28 @@ export function HomeView({
             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent pointer-events-none" />
             <div className="absolute bottom-5 left-6 right-6 text-white">
               <div className="font-arabic text-2xl text-amber-200 leading-snug">
-                أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ
+                {isBlessedJumuah
+                  ? 'يَوْمُ الجُمُعَة المبارك · نُورٌ عَلَى نُور'
+                  : 'أَلَا بِذِكْرِ اللَّهِ تَطْمَئِنُّ الْقُلُوبُ'}
               </div>
               <div className="font-ui text-sm text-stone-200 mt-1">
-                Remembrance brings serenity to the restless heart
+                {isBlessedJumuah
+                  ? 'Jumu‘ah Mubarak — The master of days upon which the sun rises'
+                  : 'Remembrance brings serenity to the restless heart'}
               </div>
             </div>
           </div>
         </div>
       </section>
+
+      {/* ========================================================================= */}
+      {/* JUMU'AH SANCTUARY (Expands automatically on Friday & Thursday Evening)    */}
+      {/* ========================================================================= */}
+      <JumuahSanctuaryCard
+        onNavigate={onNavigate}
+        onOpenSurah={onOpenSurah}
+        onPlayAudio={onPlayAudio}
+      />
 
       {/* Quiet Editorial Summary Strip Below Hero */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 border-y border-[var(--border-subtle)] py-6">
@@ -382,7 +399,7 @@ export function HomeView({
         </button>
 
         <button
-          onClick={() => onNavigate('stories')}
+          onClick={() => onNavigate('stories', { storyId: todayInspiration.story.prophetId })}
           className="text-left group cursor-pointer space-y-1 lg:border-l lg:border-[var(--border-subtle)] lg:pl-6"
         >
           <div className="font-ui text-xs text-text-muted">Daily Prophetic Story</div>

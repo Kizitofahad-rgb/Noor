@@ -234,7 +234,16 @@ class Spatial3DSoundEngine {
   setVolume(volume: number) {
     this.currentVolume = Math.max(0, Math.min(1, volume));
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setValueAtTime(this.currentVolume * 0.7, this.ctx.currentTime);
+      this.masterGain.gain.setTargetAtTime(this.currentVolume * 0.7, this.ctx.currentTime, 0.15);
+    }
+  }
+
+  setDucked(ducked: boolean) {
+    if (this.masterGain && this.ctx) {
+      const target = ducked ? this.currentVolume * 0.42 : this.currentVolume * 0.7;
+      try {
+        this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.35);
+      } catch {}
     }
   }
 
@@ -293,73 +302,280 @@ class Spatial3DSoundEngine {
 export const spatial3DSound = new Spatial3DSoundEngine();
 
 /**
+ * Web Audio Voice Studio Mastering & Real-Time Resonance Analyser
+ * Routes HTMLAudioElement narration through broadcast warmth EQ, gentle dynamics leveling,
+ * subtle lantern-room convolution presence, and a 60fps FFT frequency analyser.
+ */
+class VoiceStudioEngine {
+  private ctx: AudioContext | null = null;
+  private attachedEl: HTMLAudioElement | null = null;
+  private sourceNode: MediaElementAudioSourceNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private dryGain: GainNode | null = null;
+  private wetGain: GainNode | null = null;
+  private lowShelf: BiquadFilterNode | null = null;
+  private clarityBell: BiquadFilterNode | null = null;
+  private highShelf: BiquadFilterNode | null = null;
+  private warmthEnabled = true;
+
+  private buildWarmRoomImpulse(ctx: AudioContext, durationSec = 0.85, decay = 3.2): AudioBuffer {
+    const sampleRate = ctx.sampleRate;
+    const length = Math.floor(sampleRate * durationSec);
+    const impulse = ctx.createBuffer(2, length, sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < length; i++) {
+        const env = Math.pow(1 - i / length, decay);
+        const white = (Math.random() * 2 - 1) * env;
+        // One-pole lowpass so the room tail feels warm like timber/stone rather than metallic
+        lp = lp * 0.72 + white * 0.28;
+        data[i] = lp;
+      }
+    }
+    return impulse;
+  }
+
+  attachAudioElement(audioEl: HTMLAudioElement) {
+    if (typeof window === 'undefined') return;
+    if (this.attachedEl === audioEl && this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return;
+    }
+
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+
+      const ctx = this.ctx;
+      const source = ctx.createMediaElementSource(audioEl);
+      this.sourceNode = source;
+      this.attachedEl = audioEl;
+
+      // 1. Sub-rumble clean high-pass
+      const highPass = ctx.createBiquadFilter();
+      highPass.type = 'highpass';
+      highPass.frequency.setValueAtTime(75, ctx.currentTime);
+
+      // 2. Warm lantern chest shelf
+      const lowShelf = ctx.createBiquadFilter();
+      lowShelf.type = 'lowshelf';
+      lowShelf.frequency.setValueAtTime(210, ctx.currentTime);
+      lowShelf.gain.setValueAtTime(this.warmthEnabled ? 2.4 : 0, ctx.currentTime);
+      this.lowShelf = lowShelf;
+
+      // 3. Vocal presence bell
+      const clarityBell = ctx.createBiquadFilter();
+      clarityBell.type = 'peaking';
+      clarityBell.frequency.setValueAtTime(3100, ctx.currentTime);
+      clarityBell.Q.setValueAtTime(1.1, ctx.currentTime);
+      clarityBell.gain.setValueAtTime(this.warmthEnabled ? 2.0 : 0, ctx.currentTime);
+      this.clarityBell = clarityBell;
+
+      // 4. Soft sibilance guard
+      const highShelf = ctx.createBiquadFilter();
+      highShelf.type = 'highshelf';
+      highShelf.frequency.setValueAtTime(7600, ctx.currentTime);
+      highShelf.gain.setValueAtTime(this.warmthEnabled ? -1.4 : 0, ctx.currentTime);
+      this.highShelf = highShelf;
+
+      // 5. Broadcast dynamics compressor (evens Solo Narrator & Companion levels)
+      const compressor = ctx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-19, ctx.currentTime);
+      compressor.knee.setValueAtTime(18, ctx.currentTime);
+      compressor.ratio.setValueAtTime(3.0, ctx.currentTime);
+      compressor.attack.setValueAtTime(0.006, ctx.currentTime);
+      compressor.release.setValueAtTime(0.18, ctx.currentTime);
+
+      // 6. Parallel subtle warm room presence + dry path
+      const dryGain = ctx.createGain();
+      dryGain.gain.setValueAtTime(0.95, ctx.currentTime);
+      this.dryGain = dryGain;
+
+      const convolver = ctx.createConvolver();
+      convolver.buffer = this.buildWarmRoomImpulse(ctx);
+
+      const wetGain = ctx.createGain();
+      wetGain.gain.setValueAtTime(this.warmthEnabled ? 0.11 : 0, ctx.currentTime);
+      this.wetGain = wetGain;
+
+      // 7. 60fps FFT Analyser
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.82;
+      this.analyser = analyser;
+
+      source.connect(highPass);
+      highPass.connect(lowShelf);
+      lowShelf.connect(clarityBell);
+      clarityBell.connect(highShelf);
+      highShelf.connect(compressor);
+
+      compressor.connect(dryGain);
+      dryGain.connect(analyser);
+
+      compressor.connect(convolver);
+      convolver.connect(wetGain);
+      wetGain.connect(analyser);
+
+      analyser.connect(ctx.destination);
+    } catch {
+      // Safe fallback: HTMLAudioElement continues playing directly if already attached or restricted
+    }
+  }
+
+  setWarmthEnabled(enabled: boolean) {
+    this.warmthEnabled = enabled;
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    try {
+      this.lowShelf?.gain.setTargetAtTime(enabled ? 2.4 : 0, t, 0.08);
+      this.clarityBell?.gain.setTargetAtTime(enabled ? 2.0 : 0, t, 0.08);
+      this.highShelf?.gain.setTargetAtTime(enabled ? -1.4 : 0, t, 0.08);
+      this.wetGain?.gain.setTargetAtTime(enabled ? 0.11 : 0, t, 0.08);
+      this.dryGain?.gain.setTargetAtTime(enabled ? 0.95 : 1.0, t, 0.08);
+    } catch {}
+  }
+
+  getWarmthEnabled(): boolean {
+    return this.warmthEnabled;
+  }
+
+  resume() {
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
+  getFrequencyData(target: Uint8Array<ArrayBuffer>): boolean {
+    if (!this.analyser) return false;
+    this.analyser.getByteFrequencyData(target);
+    return true;
+  }
+
+  getBinCount(): number {
+    return this.analyser ? this.analyser.frequencyBinCount : 64;
+  }
+}
+
+export const voiceStudio = new VoiceStudioEngine();
+
+/**
  * Bulletproof Voice Narration Engine
  * Segments long narrative text into sentence chunks to circumvent Chrome/Safari SpeechSynthesis bugs.
  * Synchronously initiates speech on user tap to retain transient activation in iframes.
  * Features a safety watchdog timer to prevent freezes.
  */
+export interface DialogueSpeechBeat {
+  speaker: 'Narrator' | 'Companion';
+  text: string;
+}
+
 class BulletproofSpeechNarrator {
-  private sentences: string[] = [];
-  private currentSentenceIndex = 0;
+  private items: DialogueSpeechBeat[] = [];
+  private currentIndex = 0;
   private isSpeaking = false;
   private rate = 1.0;
   private persona: string = 'chronicler';
-  private onProgressCallback?: (index: number, total: number, sentence: string) => void;
+  private mood: string = 'chronicle';
+  private onProgressCallback?: (index: number, total: number, sentence: string, speaker: 'Narrator' | 'Companion') => void;
+  private onWordBoundaryCallback?: (sentenceIndex: number, charIndex: number) => void;
   private onEndCallback?: () => void;
   private currentUtterance: SpeechSynthesisUtterance | null = null;
   private watchdogTimer: any = null;
 
   constructor() {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      // Warm up voices on platforms where they load asynchronously
       window.speechSynthesis.onvoiceschanged = () => {
         window.speechSynthesis.getVoices();
       };
     }
   }
 
+  private cleanForSpeech(text: string): string {
+    return text
+      .replace(/<breath>/gi, ' ... ')
+      .replace(/\|[^|]+\|/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   loadText(fullText: string) {
-    // Segment into clean, readable sentences
-    const rawSentences = fullText
+    const cleaned = this.cleanForSpeech(fullText);
+    const rawSentences = cleaned
       .replace(/([.?!…])\s+/g, '$1|')
       .split('|')
       .map((s) => s.trim())
       .filter((s) => s.length > 2);
 
-    this.sentences = rawSentences.length > 0 ? rawSentences : [fullText];
-    this.currentSentenceIndex = 0;
+    this.items = (rawSentences.length > 0 ? rawSentences : [cleaned]).map((text) => ({
+      speaker: 'Narrator',
+      text,
+    }));
+    this.currentIndex = 0;
+  }
+
+  loadDialogue(beats: DialogueSpeechBeat[]) {
+    const expanded: DialogueSpeechBeat[] = [];
+    for (const beat of beats) {
+      const cleaned = this.cleanForSpeech(beat.text);
+      const parts = cleaned
+        .replace(/([.?!…])\s+/g, '$1|')
+        .split('|')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 2);
+      if (parts.length === 0 && cleaned) {
+        expanded.push({ speaker: beat.speaker, text: cleaned });
+      } else {
+        for (const p of parts) {
+          expanded.push({ speaker: beat.speaker, text: p });
+        }
+      }
+    }
+    this.items = expanded.length > 0 ? expanded : [{ speaker: 'Narrator', text: '' }];
+    this.currentIndex = 0;
   }
 
   start(
     options: {
       rate?: number;
       persona?: string;
+      mood?: string;
       startIndex?: number;
-      onProgress?: (index: number, total: number, sentence: string) => void;
+      onProgress?: (index: number, total: number, sentence: string, speaker: 'Narrator' | 'Companion') => void;
+      onWordBoundary?: (sentenceIndex: number, charIndex: number) => void;
       onEnd?: () => void;
     } = {}
   ) {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      console.warn('SpeechSynthesis is unavailable in this environment.');
       return;
     }
 
     this.rate = options.rate || this.rate;
     this.persona = options.persona || this.persona;
-    this.currentSentenceIndex = options.startIndex !== undefined ? options.startIndex : 0;
+    this.mood = options.mood || this.mood;
+    this.currentIndex = options.startIndex !== undefined ? options.startIndex : 0;
     this.onProgressCallback = options.onProgress;
+    this.onWordBoundaryCallback = options.onWordBoundary;
     this.onEndCallback = options.onEnd;
     this.isSpeaking = true;
 
-    // Wake up speech synthesis
     try {
       if (window.speechSynthesis.paused) {
         window.speechSynthesis.resume();
       }
     } catch {}
 
-    // CRITICAL: Speak immediately and synchronously to retain iframe user activation!
-    this.speakCurrentSentence();
+    this.speakCurrentItem();
   }
 
   private clearWatchdog() {
@@ -369,18 +585,75 @@ class BulletproofSpeechNarrator {
     }
   }
 
-  private speakCurrentSentence() {
+  private rankEnglishVoices(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice[] {
+    const english = voices.filter((v) => v.lang && v.lang.toLowerCase().startsWith('en'));
+    const pool = english.length > 0 ? english : voices;
+    const scoreVoice = (v: SpeechSynthesisVoice): number => {
+      const n = v.name.toLowerCase();
+      let score = 0;
+      if (n.includes('natural')) score += 40;
+      if (n.includes('online')) score += 30;
+      if (n.includes('enhanced') || n.includes('premium')) score += 25;
+      if (n.includes('google')) score += 18;
+      if (n.includes('daniel') || n.includes('andrew') || n.includes('brian') || n.includes('aria') || n.includes('jenny') || n.includes('samantha') || n.includes('oliver') || n.includes('serena') || n.includes('arthur')) {
+        score += 15;
+      }
+      if (!v.localService) score += 10;
+      return score;
+    };
+    return [...pool].sort((a, b) => scoreVoice(b) - scoreVoice(a));
+  }
+
+  private pickVoiceForSpeaker(speaker: 'Narrator' | 'Companion'): SpeechSynthesisVoice | null {
+    const ranked = this.rankEnglishVoices(window.speechSynthesis.getVoices());
+    if (ranked.length === 0) return null;
+
+    if (speaker === 'Companion') {
+      const primary = this.pickVoiceForSpeaker('Narrator');
+      const alt = ranked.find((v) => v.name !== primary?.name);
+      return alt || ranked[0];
+    }
+
+    if (this.persona === 'chronicler') {
+      return (
+        ranked.find((v) =>
+          /daniel|oliver|arthur|brian|ryan|uk|great britain/i.test(v.name)
+        ) || ranked[0]
+      );
+    }
+    if (this.persona === 'traveler') {
+      return (
+        ranked.find((v) =>
+          /andrew|guy|david|christopher|mark|us/i.test(v.name)
+        ) || ranked[0]
+      );
+    }
+    return (
+      ranked.find((v) =>
+        /serena|aria|samantha|jenny|george|libby|sonia/i.test(v.name)
+      ) || ranked[0]
+    );
+  }
+
+  private speakCurrentItem() {
     this.clearWatchdog();
 
-    if (!this.isSpeaking || this.currentSentenceIndex >= this.sentences.length) {
+    if (!this.isSpeaking || this.currentIndex >= this.items.length) {
       this.isSpeaking = false;
       if (this.onEndCallback) this.onEndCallback();
       return;
     }
 
-    const text = this.sentences[this.currentSentenceIndex];
+    const item = this.items[this.currentIndex];
+    const text = item.text;
+    if (!text) {
+      this.currentIndex++;
+      this.speakCurrentItem();
+      return;
+    }
+
     if (this.onProgressCallback) {
-      this.onProgressCallback(this.currentSentenceIndex, this.sentences.length, text);
+      this.onProgressCallback(this.currentIndex, this.items.length, text, item.speaker);
     }
 
     try {
@@ -390,88 +663,89 @@ class BulletproofSpeechNarrator {
 
       const utterance = new SpeechSynthesisUtterance(text);
       this.currentUtterance = utterance;
-      // Prevent GC from swallowing active utterance in Chrome V8
       (window as any).__activeNoorUtterance = utterance;
 
-      utterance.rate = this.rate * (this.persona === 'sage' ? 0.88 : this.persona === 'traveler' ? 1.05 : 0.94);
-      utterance.pitch = this.persona === 'sage' ? 0.82 : this.persona === 'traveler' ? 1.06 : 0.92;
+      const moodRateMult =
+        this.mood === 'bedtime'
+          ? 0.86
+          : this.mood === 'reflective'
+          ? 0.91
+          : this.mood === 'family'
+          ? 0.98
+          : 0.96;
 
-      const voices = window.speechSynthesis.getVoices();
-      let bestVoice: SpeechSynthesisVoice | null = null;
+      const personaRateMult =
+        this.persona === 'sage' ? 0.92 : this.persona === 'traveler' ? 1.03 : 0.95;
 
-      if (this.persona === 'chronicler') {
-        bestVoice =
-          voices.find(
-            (v) =>
-              (v.name.includes('Daniel') ||
-                v.name.includes('Oliver') ||
-                v.name.includes('Arthur') ||
-                v.name.includes('UK') ||
-                v.name.includes('Great Britain')) &&
-              v.lang.startsWith('en')
-          ) ||
-          voices.find((v) => v.name.includes('Natural') && v.lang.startsWith('en')) ||
-          null;
-      } else if (this.persona === 'traveler') {
-        bestVoice =
-          voices.find(
-            (v) =>
-              (v.name.includes('Guy') || v.name.includes('David') || v.name.includes('US')) &&
-              v.lang.startsWith('en')
-          ) ||
-          voices.find((v) => v.lang.startsWith('en')) ||
-          null;
-      } else {
-        bestVoice =
-          voices.find(
-            (v) =>
-              (v.name.includes('Serena') || v.name.includes('George') || v.name.includes('Enhanced')) &&
-              v.lang.startsWith('en')
-          ) ||
-          voices.find((v) => v.lang.startsWith('en')) ||
-          null;
+      const speakerRateMult = item.speaker === 'Companion' ? 1.02 : 1.0;
+
+      utterance.rate = Math.max(0.65, Math.min(1.6, this.rate * moodRateMult * personaRateMult * speakerRateMult));
+
+      const basePitch =
+        this.persona === 'sage' ? 0.94 : this.persona === 'traveler' ? 1.02 : 0.9;
+      utterance.pitch = item.speaker === 'Companion' ? Math.min(1.15, basePitch + 0.14) : basePitch;
+
+      const chosenVoice = this.pickVoiceForSpeaker(item.speaker);
+      if (chosenVoice) {
+        utterance.voice = chosenVoice;
       }
 
-      if (bestVoice) {
-        utterance.voice = bestVoice;
-      } else if (voices.length > 0) {
-        utterance.voice = voices.find((v) => v.lang.startsWith('en')) || voices[0];
-      }
+      const pauseMs =
+        this.mood === 'bedtime' ? 380 : this.mood === 'reflective' ? 300 : item.speaker === 'Companion' ? 240 : 180;
 
-      // Sentence advance logic
       const advanceNext = () => {
         this.clearWatchdog();
         if (!this.isSpeaking) return;
-        this.currentSentenceIndex++;
-        // Short natural breathing pause between sentences
+        this.currentIndex++;
         setTimeout(() => {
-          this.speakCurrentSentence();
-        }, 160);
+          this.speakCurrentItem();
+        }, pauseMs);
       };
 
-      utterance.onend = () => {
-        advanceNext();
+      utterance.onboundary = (event: SpeechSynthesisEvent) => {
+        if (event.name === 'word' && this.onWordBoundaryCallback) {
+          this.onWordBoundaryCallback(this.currentIndex, event.charIndex || 0);
+        }
       };
 
-      utterance.onerror = (e) => {
-        console.warn('[BulletproofNarrator] sentence error:', e);
-        advanceNext();
-      };
+      utterance.onend = () => advanceNext();
+      utterance.onerror = () => advanceNext();
 
-      // Watchdog: If browser hangs or fails to fire onend after reasonable duration (words * 600ms + 4s), auto-advance
-      const approxDurationMs = Math.max(4000, (text.split(' ').length * 600) + 3000);
+      const approxDurationMs = Math.max(4500, text.split(' ').length * 650 + 3000);
       this.watchdogTimer = setTimeout(() => {
-        console.warn('[BulletproofNarrator] Watchdog advancing sentence...');
         advanceNext();
       }, approxDurationMs);
 
       window.speechSynthesis.speak(utterance);
-    } catch (err) {
-      console.warn('[BulletproofNarrator] speak error:', err);
+    } catch {
       this.isSpeaking = false;
       this.clearWatchdog();
       if (this.onEndCallback) this.onEndCallback();
     }
+  }
+
+  speakQuickReply(text: string, persona: string, rate = 1.0, onEnd?: () => void) {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      if (onEnd) onEnd();
+      return;
+    }
+    this.pause();
+    this.persona = persona;
+    this.rate = rate;
+    const cleaned = this.cleanForSpeech(text);
+    const utterance = new SpeechSynthesisUtterance(cleaned);
+    (window as any).__activeNoorUtterance = utterance;
+    const voice = this.pickVoiceForSpeaker('Narrator');
+    if (voice) utterance.voice = voice;
+    utterance.rate = Math.max(0.75, Math.min(1.4, rate * 0.94));
+    utterance.pitch = persona === 'chronicler' ? 0.92 : 0.98;
+    utterance.onend = () => {
+      if (onEnd) onEnd();
+    };
+    utterance.onerror = () => {
+      if (onEnd) onEnd();
+    };
+    window.speechSynthesis.speak(utterance);
   }
 
   pause() {
@@ -483,11 +757,12 @@ class BulletproofSpeechNarrator {
   }
 
   resume() {
-    if (this.currentSentenceIndex < this.sentences.length) {
+    if (this.currentIndex < this.items.length) {
       this.start({
-        startIndex: this.currentSentenceIndex,
+        startIndex: this.currentIndex,
         rate: this.rate,
         persona: this.persona,
+        mood: this.mood,
         onProgress: this.onProgressCallback,
         onEnd: this.onEndCallback,
       });
@@ -497,18 +772,18 @@ class BulletproofSpeechNarrator {
   seekSentence(index: number) {
     const wasSpeaking = this.isSpeaking;
     this.pause();
-    this.currentSentenceIndex = Math.max(0, Math.min(this.sentences.length - 1, index));
+    this.currentIndex = Math.max(0, Math.min(this.items.length - 1, index));
     if (wasSpeaking) {
       this.resume();
     }
   }
 
   getSentences() {
-    return this.sentences;
+    return this.items.map((i) => i.text);
   }
 
   getCurrentIndex() {
-    return this.currentSentenceIndex;
+    return this.currentIndex;
   }
 
   getIsSpeaking() {

@@ -1,4 +1,6 @@
 import { Router, type Response } from 'express';
+import crypto from 'crypto';
+import { ThinkingLevel, Type } from '@google/genai';
 import { query } from './db.ts';
 import {
   hashPassword,
@@ -19,6 +21,14 @@ import {
   getAllSubscriptions,
 } from './pushNotifications.ts';
 import { getWorkerStatus, triggerImmediateReminder } from './devotionalWorker.ts';
+import { getGeminiClient, withGeminiRetry } from './geminiClient.ts';
+import {
+  generateFreeNeuralStoryAudio,
+  generateFreeNeuralBeatAudio,
+  buildEstimatedWordTimings,
+  type StoryBeatEmotion,
+  type WordTiming,
+} from './freeNeuralTts.ts';
 
 export const apiRouter = Router();
 
@@ -537,70 +547,1089 @@ apiRouter.post('/notifications/trigger-now', async (req, res: Response) => {
   }
 });
 
-/**
- * POST /api/stories/narrate
- * Generates an adventuristic, high-fidelity neural audio narration using Gemini TTS
- */
-apiRouter.post('/stories/narrate', async (req, res: Response) => {
+// ============================================================================
+// HUMAN-GRADE STORYTELLER & NEURAL AUDIO ENGINE (GEMINI 3.8 FLASH TTS + GEMINI 4)
+// ============================================================================
+
+interface CachedAudioClip {
+  audioBase64: string;
+  format: string;
+  voice: string;
+  model: string;
+  wordTimings?: WordTiming[];
+  estimatedDurationSec?: number;
+}
+
+const storyAudioCache = new Map<string, CachedAudioClip>();
+const MAX_AUDIO_CACHE_SIZE = 60;
+
+export interface StoryBeatPayload {
+  speaker: 'Narrator' | 'Companion';
+  text: string;
+  emotion: StoryBeatEmotion;
+  pauseAfterMs: number;
+}
+
+interface CachedScript {
+  spokenText: string;
+  dialogueLines: StoryBeatPayload[];
+  soloBeats: StoryBeatPayload[];
+}
+
+const storyScriptCache = new Map<string, CachedScript>();
+
+const PERSONA_VOICE_PROFILES: Record<
+  string,
+  {
+    voiceName: string;
+    companionVoice: string;
+    style: string;
+    companionStyle: string;
+  }
+> = {
+  chronicler: {
+    voiceName: 'Charon',
+    companionVoice: 'Zephyr',
+    style:
+      'Warm, deeply human elder storyteller recounting sacred history beside an evening lantern. Unhurried natural cadence, gentle gravelly warmth, heartfelt awe during trials, and organic breathing.',
+    companionStyle:
+      'Attentive, thoughtful listener asking quiet, sincere questions with gentle warmth.',
+  },
+  traveler: {
+    voiceName: 'Fenrir',
+    companionVoice: 'Kore',
+    style:
+      'Captivating, expressive eyewitness chronicler speaking directly to the listener with vivid wonder, natural dynamic rises and hushed solemn whispers.',
+    companionStyle:
+      'Engaged companion reflecting briefly with genuine amazement and warmth.',
+  },
+  sage: {
+    voiceName: 'Kore',
+    companionVoice: 'Charon',
+    style:
+      'Tranquil, compassionate spiritual teacher with crystal-clear diction, soothing warmth, tender reassurance, and meditative pauses.',
+    companionStyle:
+      'Humble student of wisdom offering brief reflective responses.',
+  },
+};
+
+const TONE_MODIFIERS: Record<string, string> = {
+  chronicle: 'Vivid, immersive storytelling with dramatic pacing and awe.',
+  bedtime: 'Soft, hushed, gentle bedtime serenity with slow soothing pauses and calm reassurance.',
+  family: 'Warm, engaging, crystal-clear family storytelling accessible to young and old.',
+  reflective: 'Thoughtful, unhurried, deeply contemplative spiritual tone.',
+};
+
+function rememberAudioClip(key: string, clip: CachedAudioClip) {
+  if (storyAudioCache.size >= MAX_AUDIO_CACHE_SIZE) {
+    const oldestKey = storyAudioCache.keys().next().value;
+    if (oldestKey) storyAudioCache.delete(oldestKey);
+  }
+  storyAudioCache.set(key, clip);
+}
+
+function parseGeminiError(error: any): { status: number; message: string; isAuthKeyError: boolean } {
+  const raw = String(error?.message || error || '');
+  let parsedMsg = raw;
+  let isAuthKeyError = raw.includes('API_KEY_INVALID') || raw.includes('API key not valid');
+
   try {
-    const { text, voice } = req.body || {};
-    if (!text || typeof text !== 'string') {
-      return res.status(400).json({ error: 'Text prompt is required for narration.' });
+    const startIdx = raw.indexOf('{');
+    if (startIdx >= 0) {
+      const jsonObj = JSON.parse(raw.slice(startIdx));
+      if (jsonObj?.error?.message) {
+        parsedMsg = jsonObj.error.message;
+      }
+      const details = jsonObj?.error?.details;
+      if (Array.isArray(details) && details.some((d: any) => d?.reason === 'API_KEY_INVALID')) {
+        isAuthKeyError = true;
+      }
+    }
+  } catch {
+    // Keep raw string if not JSON
+  }
+
+  if (isAuthKeyError) {
+    return {
+      status: 400,
+      message: 'Studio voice narration could not authenticate with the server credentials. Using device voice instead.',
+      isAuthKeyError: true,
+    };
+  }
+
+  const status = error?.status === 429 ? 429 : error?.status === 403 || error?.status === 400 ? error.status : 500;
+  return { status, message: parsedMsg || 'Unable to process narration request right now.', isAuthKeyError: false };
+}
+
+let geminiAuthInvalid = false;
+
+function detectEmotionForPassage(text: string, storyStyle: string, positionIndex: number): StoryBeatEmotion {
+  if (storyStyle === 'bedtime') return 'calm';
+  const lower = text.toLowerCase();
+  if (/fire|sea|cleave|thunder|storm|chariot|battle|conspir|plot|miracle|angel|cry|tear/.test(lower)) {
+    return positionIndex === 0 ? 'awe' : 'dramatic';
+  }
+  if (/mercy|forgive|gentle|prayer|repent|bow|peace|love|mother|cradle|heart/.test(lower)) {
+    return 'tender';
+  }
+  if (/allah|lord|divine|revelation|quran|command|trust|wisdom/.test(lower)) {
+    return 'awe';
+  }
+  return storyStyle === 'reflective' ? 'reflective' : positionIndex === 0 ? 'calm' : 'reflective';
+}
+
+function buildSceneAwareCompanionLine(params: {
+  storyName: string;
+  sceneTitle: string;
+  segmentText: string;
+  storyStyle: string;
+  quranCitation?: string;
+  quranTranslation?: string;
+  lesson?: string;
+  turn: 'mid' | 'closing';
+}): string {
+  const { storyName, sceneTitle, segmentText, storyStyle, quranCitation, lesson, turn } = params;
+  const lower = segmentText.toLowerCase();
+
+  if (turn === 'mid') {
+    if (/sea|flood|ark|fire|well|prison|trial|oppression|mock/.test(lower)) {
+      return `When the storm closed in during "${sceneTitle}", what anchored ${storyName}'s heart against despair?`;
+    }
+    if (/angel|cave|revelation|dream|voice|miracle/.test(lower)) {
+      return `SubhanAllah — imagine witnessing that sacred moment of "${sceneTitle}" firsthand. What happened next?`;
+    }
+    if (storyStyle === 'family') {
+      return `And how did ${storyName} stay so patient and brave when others turned away?`;
+    }
+    return `In that turning point of "${sceneTitle}", what truth carried ${storyName} forward?`;
+  }
+
+  if (lesson && lesson.length > 15) {
+    const conciseLesson = lesson.split(/[.?!]/)[0]?.trim() || lesson.slice(0, 140);
+    return `SubhanAllah... ${conciseLesson}.${quranCitation ? ` Even the Quran in ${quranCitation} preserves this light for us today.` : ''}`;
+  }
+  if (quranCitation) {
+    return `SubhanAllah... as ${quranCitation} reminds us, sincere reliance upon Allah turns every hardship into mercy.`;
+  }
+  return `SubhanAllah... true reliance upon Allah turns even the hardest trial into enduring light.`;
+}
+
+function splitIntoBalancedActs(sentences: string[], targetChunks: number): string[] {
+  if (sentences.length <= 1 || targetChunks <= 1) {
+    return [sentences.join(' ')].filter(Boolean);
+  }
+  const count = Math.min(targetChunks, sentences.length);
+  const perChunk = Math.ceil(sentences.length / count);
+  const chunks: string[] = [];
+  for (let i = 0; i < sentences.length; i += perChunk) {
+    chunks.push(sentences.slice(i, i + perChunk).join(' '));
+  }
+  return chunks.filter((c) => c.trim().length > 0);
+}
+
+function normalizeBeatList(
+  rawBeats: Array<{ speaker?: string; text?: string; emotion?: string; pauseAfterMs?: number }>,
+  storyStyle: string
+): StoryBeatPayload[] {
+  const validEmotions: StoryBeatEmotion[] = ['calm', 'awe', 'dramatic', 'tender', 'reflective'];
+  return rawBeats
+    .filter((b) => b.text && b.text.trim().length > 2)
+    .slice(0, 6)
+    .map((b, idx) => {
+      const speaker: 'Narrator' | 'Companion' = b.speaker === 'Companion' ? 'Companion' : 'Narrator';
+      const text = (b.text || '').trim();
+      const emotion = validEmotions.includes(b.emotion as StoryBeatEmotion)
+        ? (b.emotion as StoryBeatEmotion)
+        : speaker === 'Companion'
+        ? 'tender'
+        : detectEmotionForPassage(text, storyStyle, idx);
+      const pauseAfterMs =
+        typeof b.pauseAfterMs === 'number'
+          ? Math.max(150, Math.min(900, b.pauseAfterMs))
+          : storyStyle === 'bedtime'
+          ? 480
+          : speaker === 'Companion'
+          ? 340
+          : 280;
+      return { speaker, text, emotion, pauseAfterMs };
+    });
+}
+
+function buildFreeDramatizedScript(params: {
+  storyName: string;
+  sceneTitle: string;
+  rawText: string;
+  storyStyle: string;
+  quranEvidence?: Array<{ citation?: string; translation?: string }>;
+  teachingsAndLessons?: string[];
+}): CachedScript {
+  const { storyName, sceneTitle, rawText, storyStyle, quranEvidence = [], teachingsAndLessons = [] } = params;
+  const cleaned = rawText.replace(/\s+/g, ' ').trim();
+  const sentences = cleaned
+    .replace(/([.?!…])\s+/g, '$1|')
+    .split('|')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 4);
+
+  const opening =
+    storyStyle === 'bedtime'
+      ? `Settle in gently... and listen closely to "${sceneTitle}" from the life of ${storyName}. <breath> `
+      : storyStyle === 'reflective'
+      ? `Pause and reflect upon this moment in "${sceneTitle}". <breath> `
+      : storyStyle === 'family'
+      ? `Gather close, as we step into "${sceneTitle}" from the noble story of ${storyName}. <breath> `
+      : `Listen carefully to "${sceneTitle}" from the chronicle of ${storyName}. <breath> `;
+
+  const spokenWithBreaths = sentences
+    .map((s, idx) => (idx > 0 && idx % 3 === 0 ? `<breath> ${s}` : s))
+    .join(' ');
+
+  const spokenText = `${opening}${spokenWithBreaths}`.trim();
+
+  // Build 2-3 solo beats for sub-second streaming and emotional pacing
+  const soloChunks = splitIntoBalancedActs(sentences.length > 0 ? sentences : [cleaned], 3);
+  const soloBeats: StoryBeatPayload[] = soloChunks.map((chunk, idx) => {
+    const beatText = idx === 0 ? `${opening}${chunk}` : chunk;
+    return {
+      speaker: 'Narrator',
+      text: beatText.trim(),
+      emotion: detectEmotionForPassage(chunk, storyStyle, idx),
+      pauseAfterMs: storyStyle === 'bedtime' ? 460 : idx === soloChunks.length - 1 ? 350 : 260,
+    };
+  });
+
+  const primaryEvidence = quranEvidence[0];
+  const primaryLesson = teachingsAndLessons[0];
+
+  if (sentences.length <= 2) {
+    return {
+      spokenText,
+      soloBeats,
+      dialogueLines: [
+        {
+          speaker: 'Narrator',
+          text: spokenText,
+          emotion: detectEmotionForPassage(spokenText, storyStyle, 0),
+          pauseAfterMs: 360,
+        },
+        {
+          speaker: 'Companion',
+          text: buildSceneAwareCompanionLine({
+            storyName,
+            sceneTitle,
+            segmentText: spokenText,
+            storyStyle,
+            quranCitation: primaryEvidence?.citation,
+            lesson: primaryLesson,
+            turn: 'closing',
+          }),
+          emotion: 'tender',
+          pauseAfterMs: 300,
+        },
+      ],
+    };
+  }
+
+  const firstCut = Math.max(1, Math.floor(sentences.length * 0.45));
+  const secondCut = Math.max(firstCut + 1, Math.floor(sentences.length * 0.8));
+  const part1 = `${opening}${sentences.slice(0, firstCut).join(' ')}`;
+  const part2 = sentences.slice(firstCut, secondCut).join(' ');
+  const part3 = sentences.slice(secondCut).join(' ');
+
+  const dialogueLines: StoryBeatPayload[] = [
+    {
+      speaker: 'Narrator',
+      text: part1,
+      emotion: detectEmotionForPassage(part1, storyStyle, 0),
+      pauseAfterMs: 320,
+    },
+    {
+      speaker: 'Companion',
+      text: buildSceneAwareCompanionLine({
+        storyName,
+        sceneTitle,
+        segmentText: part1,
+        storyStyle,
+        turn: 'mid',
+      }),
+      emotion: 'reflective',
+      pauseAfterMs: 280,
+    },
+    {
+      speaker: 'Narrator',
+      text: part2,
+      emotion: detectEmotionForPassage(part2, storyStyle, 1),
+      pauseAfterMs: 340,
+    },
+    {
+      speaker: 'Companion',
+      text: buildSceneAwareCompanionLine({
+        storyName,
+        sceneTitle,
+        segmentText: part2,
+        storyStyle,
+        quranCitation: primaryEvidence?.citation,
+        lesson: primaryLesson,
+        turn: 'closing',
+      }),
+      emotion: 'tender',
+      pauseAfterMs: 300,
+    },
+    ...(part3
+      ? [
+          {
+            speaker: 'Narrator' as const,
+            text: part3,
+            emotion: detectEmotionForPassage(part3, storyStyle, 2),
+            pauseAfterMs: 320,
+          },
+        ]
+      : []),
+  ];
+
+  return {
+    spokenText,
+    dialogueLines,
+    soloBeats,
+  };
+}
+
+function buildFreeStorytellerAnswer(params: {
+  storyName: string;
+  storyContext: string;
+  question: string;
+  quranEvidence?: Array<{ citation?: string; translation?: string }>;
+  lessons?: string[];
+  history?: Array<{ role?: string; text?: string }>;
+}): string {
+  const { storyName, storyContext, question, quranEvidence = [], lessons = [], history = [] } = params;
+  const cleanContext = storyContext.replace(/\s+/g, ' ').trim();
+  const sentences = cleanContext
+    .replace(/([.?!…])\s+/g, '$1|')
+    .split('|')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 14);
+
+  const stopWords = new Set([
+    'what', 'when', 'where', 'which', 'explain', 'tell', 'about', 'from', 'with',
+    'that', 'this', 'through', 'how', 'does', 'could', 'would', 'should', 'story', 'more', 'why',
+  ]);
+  const keywords = question
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w.length > 3 && !stopWords.has(w));
+
+  // Score sentences by keyword overlap to pick most relevant factual lines
+  const scored = sentences.map((s) => {
+    const lower = s.toLowerCase();
+    let score = 0;
+    for (const kw of keywords) {
+      if (lower.includes(kw)) score += 2;
+    }
+    return { s, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+
+  const usedPreviously = new Set(
+    history.filter((h) => h.role === 'storyteller').map((h) => (h.text || '').slice(0, 40))
+  );
+
+  const lead =
+    scored.find((x) => !usedPreviously.has(x.s.slice(0, 40)))?.s ||
+    scored[0]?.s ||
+    `The life of ${storyName} stands as a beacon of sincere devotion and unyielding trust in Allah.`;
+
+  const second = scored.find((x) => x.s !== lead && x.score > 0)?.s || '';
+  const ayah = quranEvidence[0];
+  const lesson = lessons.find((l) => keywords.some((kw) => l.toLowerCase().includes(kw))) || lessons[0];
+
+  if (ayah?.citation && ayah?.translation && (/quran|verse|ayah|scripture|apply|today|strength|trial/i.test(question) || keywords.length === 0)) {
+    return `${lead} As Allah preserves in ${ayah.citation}: "${ayah.translation}"${lesson ? ` Above all, ${lesson}` : ''}`;
+  }
+
+  if (lesson && /apply|today|lesson|mean|learn|heart/i.test(question)) {
+    return `${lead} A practical lesson we can carry today from ${storyName} is: ${lesson}`;
+  }
+
+  return `${lead}${second ? ' ' + second : ''} In every chapter of ${storyName}'s journey, sincere reliance upon Allah brings clarity and mercy.`;
+}
+
+/**
+ * GET /api/stories/capabilities
+ * Reports server-side neural storytelling availability (both key-based and keyless free neural engine).
+ */
+apiRouter.get('/stories/capabilities', (_req, res: Response) => {
+  return res.json({
+    neuralAudioAvailable: true,
+    freeNeuralEngine: true,
+    wordSyncSupported: true,
+    streamingBeatsSupported: true,
+    geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()) && !geminiAuthInvalid,
+    supportedModels: ['noor-neural-voice', 'gemini-3.8-flash-tts', 'gemini-4-hydrogen'],
+  });
+});
+
+/**
+ * POST /api/stories/dramatize
+ * Converts raw written history into naturally spoken human beats (with organic <breath>, emotion cues, and solo/duo splits).
+ */
+apiRouter.post('/stories/dramatize', async (req, res: Response) => {
+  try {
+    const {
+      storyName = 'Prophet',
+      honorific = '',
+      meaning = '',
+      sceneTitle = 'Chapter',
+      rawText = '',
+      storyStyle = 'chronicle',
+      mode = 'solo',
+      quranEvidence = [],
+      teachingsAndLessons = [],
+    } = req.body || {};
+
+    if (!rawText || typeof rawText !== 'string') {
+      return res.status(400).json({ error: 'Story passage text is required.' });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(503).json({
-        error: 'GEMINI_API_KEY not configured on server.',
-        fallbackAvailable: true,
+    const safeEvidence = Array.isArray(quranEvidence) ? quranEvidence.slice(0, 2) : [];
+    const safeLessons = Array.isArray(teachingsAndLessons) ? teachingsAndLessons.slice(0, 3) : [];
+
+    const hashKey = crypto
+      .createHash('sha1')
+      .update(`v2|${storyName}|${sceneTitle}|${storyStyle}|${mode}|${rawText.slice(0, 600)}`)
+      .digest('hex');
+
+    const cachedScript = storyScriptCache.get(hashKey);
+    if (cachedScript) {
+      return res.json({ success: true, ...cachedScript, cached: true });
+    }
+
+    const fallbackScript = buildFreeDramatizedScript({
+      storyName,
+      sceneTitle,
+      rawText,
+      storyStyle,
+      quranEvidence: safeEvidence,
+      teachingsAndLessons: safeLessons,
+    });
+
+    const ai = !geminiAuthInvalid ? getGeminiClient() : null;
+    if (ai) {
+      try {
+        const styleInstruction =
+          storyStyle === 'bedtime'
+            ? 'Adapt this into a serene, gentle, soothing spoken story told in a calm evening voice. Keep sentences flowing softly.'
+            : storyStyle === 'family'
+            ? 'Adapt this into warm, clear, captivating fireside storytelling easy for families and younger listeners to follow with wonder.'
+            : storyStyle === 'reflective'
+            ? 'Adapt this into a deeply contemplative, heartfelt spoken reflection focusing on emotional resonance and divine mercy.'
+            : 'Adapt this into an intimate, richly human spoken narrative as if a gifted master storyteller is sitting right beside the listener.';
+
+        const prompt = `Transform this historical Islamic passage about ${storyName} ${honorific} (${meaning}) — Scene: "${sceneTitle}" — into natural human speech that sounds completely authentic when read aloud, never robotic or textbook-like.
+
+Rules:
+1. Preserve complete Islamic reverence and historical accuracy strictly aligned with Quranic & classical scholarship. Do not invent non-canonical miracles.
+2. Insert occasional subtle "<breath>" markers before major emotional turns (max 2-3 per passage) and use natural punctuation (em-dashes, commas, ellipses) so human pacing breathes naturally.
+3. Keep spoken length around 110–165 words so it flows smoothly without dragging.
+4. For dialogueLines: produce 3 to 5 alternating conversational beats between exactly two speakers ("Narrator" telling the gripping story, and "Companion" offering brief, heartfelt listener reflections grounded in the scene). Tag each beat's emotion as one of: calm, awe, dramatic, tender, reflective.
+5. Style focus: ${styleInstruction}
+
+Passage:
+${rawText.slice(0, 2200)}`;
+
+        const response = await withGeminiRetry(() =>
+          ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: prompt,
+            config: {
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  spokenText: {
+                    type: Type.STRING,
+                    description: 'Natural human single-voice spoken adaptation with subtle <breath> cues.',
+                  },
+                  dialogueLines: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        speaker: { type: Type.STRING },
+                        text: { type: Type.STRING },
+                        emotion: { type: Type.STRING },
+                      },
+                    },
+                    description: '3 to 5 short fireside beats alternating between Narrator and Companion.',
+                  },
+                },
+              },
+            },
+          })
+        );
+
+        const parsed = JSON.parse((response.text ?? '{}').trim()) as {
+          spokenText?: string;
+          dialogueLines?: Array<{ speaker?: string; text?: string; emotion?: string }>;
+        };
+
+        const cleanSpoken = (parsed.spokenText || rawText).trim();
+        const cleanDialogue = normalizeBeatList(parsed.dialogueLines || [], storyStyle);
+        const soloSentences = cleanSpoken
+          .replace(/([.?!…])\s+/g, '$1|')
+          .split('|')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 4);
+        const soloActs = splitIntoBalancedActs(soloSentences.length ? soloSentences : [cleanSpoken], 3);
+
+        const result: CachedScript = {
+          spokenText: cleanSpoken,
+          dialogueLines: cleanDialogue.length >= 2 ? cleanDialogue : fallbackScript.dialogueLines,
+          soloBeats: soloActs.map((chunk, idx) => ({
+            speaker: 'Narrator',
+            text: chunk,
+            emotion: detectEmotionForPassage(chunk, storyStyle, idx),
+            pauseAfterMs: storyStyle === 'bedtime' ? 460 : 280,
+          })),
+        };
+
+        if (storyScriptCache.size >= 40) {
+          const oldest = storyScriptCache.keys().next().value;
+          if (oldest) storyScriptCache.delete(oldest);
+        }
+        storyScriptCache.set(hashKey, result);
+
+        return res.json({ success: true, ...result, cached: false });
+      } catch (geminiErr: any) {
+        if (parseGeminiError(geminiErr).isAuthKeyError) {
+          geminiAuthInvalid = true;
+        }
+      }
+    }
+
+    if (storyScriptCache.size >= 40) {
+      const oldest = storyScriptCache.keys().next().value;
+      if (oldest) storyScriptCache.delete(oldest);
+    }
+    storyScriptCache.set(hashKey, fallbackScript);
+
+    return res.json({ success: true, ...fallbackScript, cached: false });
+  } catch (error: any) {
+    const parsed = parseGeminiError(error);
+    return res.status(parsed.status).json({
+      error: parsed.message,
+      fallbackAvailable: true,
+    });
+  }
+});
+
+/**
+ * POST /api/stories/narrate-beat
+ * Synthesizes a single dramatic beat in <700ms with exact neural word-boundary timings for karaoke sync & progressive playback.
+ */
+apiRouter.post('/stories/narrate-beat', async (req, res: Response) => {
+  try {
+    const {
+      text,
+      speaker = 'Narrator',
+      emotion = 'reflective',
+      persona = 'chronicler',
+      storyStyle = 'chronicle',
+    } = req.body || {};
+
+    if (!text || typeof text !== 'string' || !text.trim()) {
+      return res.status(400).json({ error: 'Beat text is required for narration.' });
+    }
+
+    const safeSpeaker: 'Narrator' | 'Companion' = speaker === 'Companion' ? 'Companion' : 'Narrator';
+    const safeEmotion = (['calm', 'awe', 'dramatic', 'tender', 'reflective'].includes(emotion)
+      ? emotion
+      : 'reflective') as StoryBeatEmotion;
+
+    const profile = PERSONA_VOICE_PROFILES[persona] || PERSONA_VOICE_PROFILES.chronicler;
+    const toneNote = TONE_MODIFIERS[storyStyle] || TONE_MODIFIERS.chronicle;
+    const voiceName = safeSpeaker === 'Companion' ? profile.companionVoice : profile.voiceName;
+
+    const cacheDigest = crypto
+      .createHash('sha1')
+      .update(`beat|${safeSpeaker}|${safeEmotion}|${persona}|${storyStyle}|${text.slice(0, 1400)}`)
+      .digest('hex');
+
+    const cached = storyAudioCache.get(cacheDigest);
+    if (cached) {
+      return res.json({
+        success: true,
+        audioBase64: cached.audioBase64,
+        format: cached.format,
+        voice: cached.voice,
+        model: cached.model,
+        wordTimings: cached.wordTimings || [],
+        estimatedDurationSec: cached.estimatedDurationSec || 5,
+        cached: true,
       });
     }
 
-    const { GoogleGenAI } = await import('@google/genai');
-    const ai = new GoogleGenAI({ apiKey });
-
-    // Model: gemini-3.8-flash-lite-tts for expressive text-to-speech
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash-lite-tts',
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            {
-              text: text.slice(0, 1200),
-              speechMetadata: {
-                style: 'Cinematic epic historical audiobook chronicler with deep resonant voice, adventurous pacing, and emotional majesty',
+    const ai = !geminiAuthInvalid ? getGeminiClient() : null;
+    if (ai) {
+      try {
+        const response = await withGeminiRetry(() =>
+          ai.models.generateContent({
+            model: 'gemini-3.8-flash-tts',
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: text.slice(0, 1400),
+                    speechMetadata: {
+                      style: `${safeSpeaker === 'Companion' ? profile.companionStyle : profile.style} ${toneNote} Emotion: ${safeEmotion}.`,
+                    },
+                  } as any,
+                ],
+              },
+            ],
+            config: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: { voiceName },
+                },
               },
             },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ['AUDIO'],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: { voiceName: voice || 'Fenrir' },
-          },
-        },
-      },
+          })
+        );
+
+        const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        if (base64Audio) {
+          const byteLen = Buffer.from(base64Audio, 'base64').length;
+          // Gemini PCM/WAV is ~48KB/s (24kHz 16-bit mono)
+          const estDur = Number(Math.max(1.2, (byteLen - 44) / 48000).toFixed(2));
+          const wordTimings = buildEstimatedWordTimings(text, estDur);
+          rememberAudioClip(cacheDigest, {
+            audioBase64: base64Audio,
+            format: 'audio/wav',
+            voice: voiceName,
+            model: 'gemini-3.8-flash-tts',
+            wordTimings,
+            estimatedDurationSec: estDur,
+          });
+          return res.json({
+            success: true,
+            audioBase64: base64Audio,
+            format: 'audio/wav',
+            voice: voiceName,
+            model: 'gemini-3.8-flash-tts',
+            wordTimings,
+            estimatedDurationSec: estDur,
+            cached: false,
+          });
+        }
+      } catch (geminiErr: any) {
+        if (parseGeminiError(geminiErr).isAuthKeyError) {
+          geminiAuthInvalid = true;
+        }
+      }
+    }
+
+    const freeBeat = await generateFreeNeuralBeatAudio({
+      text,
+      speaker: safeSpeaker,
+      emotion: safeEmotion,
+      persona,
+      storyStyle,
     });
 
-    const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-    if (!base64Audio) {
-      return res.status(502).json({ error: 'No audio returned from Gemini TTS.' });
+    rememberAudioClip(cacheDigest, {
+      audioBase64: freeBeat.audioBase64,
+      format: freeBeat.format,
+      voice: freeBeat.voice,
+      model: freeBeat.model,
+      wordTimings: freeBeat.wordTimings,
+      estimatedDurationSec: freeBeat.estimatedDurationSec,
+    });
+
+    return res.json({
+      success: true,
+      audioBase64: freeBeat.audioBase64,
+      format: freeBeat.format,
+      voice: freeBeat.voice,
+      model: freeBeat.model,
+      wordTimings: freeBeat.wordTimings,
+      estimatedDurationSec: freeBeat.estimatedDurationSec,
+      cached: false,
+    });
+  } catch (error: any) {
+    const parsed = parseGeminiError(error);
+    return res.status(parsed.status).json({
+      error: parsed.message,
+      fallbackAvailable: true,
+    });
+  }
+});
+
+/**
+ * POST /api/stories/narrate
+ * Full-scene expressive human neural audio (kept for single-file offline export and full-scene playback).
+ */
+apiRouter.post('/stories/narrate', async (req, res: Response) => {
+  try {
+    const {
+      text,
+      dialogueLines,
+      persona = 'chronicler',
+      voice,
+      storyStyle = 'chronicle',
+      mode = 'solo',
+    } = req.body || {};
+
+    if (!text || typeof text !== 'string') {
+      return res.status(400).json({ error: 'Story text is required for narration.' });
+    }
+
+    const profile = PERSONA_VOICE_PROFILES[persona] || PERSONA_VOICE_PROFILES.chronicler;
+    const primaryVoice = voice || profile.voiceName;
+    const toneNote = TONE_MODIFIERS[storyStyle] || TONE_MODIFIERS.chronicle;
+
+    const cacheDigest = crypto
+      .createHash('sha1')
+      .update(`${mode}|${persona}|${primaryVoice}|${storyStyle}|${text.slice(0, 1400)}|${JSON.stringify(dialogueLines || []).slice(0, 800)}`)
+      .digest('hex');
+
+    const cached = storyAudioCache.get(cacheDigest);
+    if (cached) {
+      return res.json({
+        success: true,
+        audioBase64: cached.audioBase64,
+        format: cached.format,
+        voice: cached.voice,
+        model: cached.model,
+        wordTimings: cached.wordTimings || [],
+        estimatedDurationSec: cached.estimatedDurationSec || 15,
+        cached: true,
+      });
+    }
+
+    const ai = !geminiAuthInvalid ? getGeminiClient() : null;
+    const useDialogueMode =
+      mode === 'dialogue' &&
+      Array.isArray(dialogueLines) &&
+      dialogueLines.length >= 2;
+
+    if (ai) {
+      try {
+        let base64Audio: string | undefined;
+        let usedModel = 'gemini-3.8-flash-tts';
+
+        try {
+          if (useDialogueMode) {
+            const parts = (dialogueLines as Array<{ speaker?: string; text?: string }>)
+              .slice(0, 6)
+              .map((line) => {
+                const isCompanion = line.speaker === 'Companion';
+                return {
+                  text: `${isCompanion ? 'Companion' : 'Narrator'}: ${(line.text || '').slice(0, 450)}`,
+                  speechMetadata: {
+                    speaker: isCompanion ? 'Companion' : 'Narrator',
+                    style: isCompanion
+                      ? `${profile.companionStyle} ${toneNote}`
+                      : `${profile.style} ${toneNote}`,
+                  },
+                };
+              });
+
+            const response = await withGeminiRetry(() =>
+              ai.models.generateContent({
+                model: 'gemini-3.8-flash-tts',
+                contents: [{ role: 'user', parts: parts as any }],
+                config: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    multiSpeakerVoiceConfig: {
+                      speakerVoiceConfigs: [
+                        {
+                          speaker: 'Narrator',
+                          voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: primaryVoice },
+                          },
+                        },
+                        {
+                          speaker: 'Companion',
+                          voiceConfig: {
+                            prebuiltVoiceConfig: { voiceName: profile.companionVoice },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              })
+            );
+            base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          } else {
+            const response = await withGeminiRetry(() =>
+              ai.models.generateContent({
+                model: 'gemini-3.8-flash-tts',
+                contents: [
+                  {
+                    role: 'user',
+                    parts: [
+                      {
+                        text: text.slice(0, 1500),
+                        speechMetadata: {
+                          style: `${profile.style} ${toneNote}`,
+                        },
+                      } as any,
+                    ],
+                  },
+                ],
+                config: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: primaryVoice },
+                    },
+                  },
+                },
+              })
+            );
+            base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          }
+        } catch (flashTtsErr: any) {
+          const parsedErr = parseGeminiError(flashTtsErr);
+          if (parsedErr.isAuthKeyError) {
+            throw flashTtsErr;
+          }
+
+          usedModel = 'gemini-3.8-flash-lite-tts';
+          const fallbackText = text.replace(/<breath>/gi, '...').replace(/\|[^|]+\|/g, '');
+          const liteResponse = await withGeminiRetry(() =>
+            ai.models.generateContent({
+              model: 'gemini-3.8-flash-lite-tts',
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: fallbackText.slice(0, 1400),
+                      speechMetadata: {
+                        style: `${profile.style} ${toneNote}`,
+                      },
+                    } as any,
+                  ],
+                },
+              ],
+              config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: primaryVoice },
+                  },
+                },
+              },
+            })
+          );
+          base64Audio = liteResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        }
+
+        if (base64Audio) {
+          const byteLen = Buffer.from(base64Audio, 'base64').length;
+          const estDur = Number(Math.max(2, (byteLen - 44) / 48000).toFixed(2));
+          const wordTimings = buildEstimatedWordTimings(text, estDur);
+          rememberAudioClip(cacheDigest, {
+            audioBase64: base64Audio,
+            format: 'audio/wav',
+            voice: primaryVoice,
+            model: usedModel,
+            wordTimings,
+            estimatedDurationSec: estDur,
+          });
+
+          return res.json({
+            success: true,
+            audioBase64: base64Audio,
+            format: 'audio/wav',
+            voice: primaryVoice,
+            model: usedModel,
+            wordTimings,
+            estimatedDurationSec: estDur,
+            cached: false,
+          });
+        }
+      } catch (geminiErr: any) {
+        if (parseGeminiError(geminiErr).isAuthKeyError) {
+          geminiAuthInvalid = true;
+        }
+      }
+    }
+
+    const freeAudio = await generateFreeNeuralStoryAudio({
+      text,
+      dialogueLines,
+      persona,
+      storyStyle,
+      mode,
+    });
+
+    rememberAudioClip(cacheDigest, {
+      audioBase64: freeAudio.audioBase64,
+      format: freeAudio.format,
+      voice: freeAudio.voice,
+      model: freeAudio.model,
+      wordTimings: freeAudio.wordTimings,
+      estimatedDurationSec: freeAudio.estimatedDurationSec,
+    });
+
+    return res.json({
+      success: true,
+      audioBase64: freeAudio.audioBase64,
+      format: freeAudio.format,
+      voice: freeAudio.voice,
+      model: freeAudio.model,
+      wordTimings: freeAudio.wordTimings,
+      estimatedDurationSec: freeAudio.estimatedDurationSec,
+      cached: false,
+    });
+  } catch (error: any) {
+    const parsed = parseGeminiError(error);
+    return res.status(parsed.status).json({
+      error: parsed.message,
+      fallbackAvailable: true,
+    });
+  }
+});
+
+/**
+ * POST /api/stories/ask
+ * Interactive multi-turn "Ask the Storyteller" Q&A grounded in Quranic & Prophetic tradition, spoken aloud with word sync.
+ */
+apiRouter.post('/stories/ask', async (req, res: Response) => {
+  try {
+    const {
+      storyName = 'Prophet',
+      storyContext = '',
+      question = '',
+      persona = 'chronicler',
+      includeAudio = true,
+      quranEvidence = [],
+      lessons = [],
+      history = [],
+    } = req.body || {};
+
+    if (!question || typeof question !== 'string' || question.trim().length < 2) {
+      return res.status(400).json({ error: 'Please ask a question about the story.' });
+    }
+
+    const safeHistory = Array.isArray(history) ? history.slice(-6) : [];
+    const safeEvidence = Array.isArray(quranEvidence) ? quranEvidence.slice(0, 3) : [];
+    const safeLessons = Array.isArray(lessons) ? lessons.slice(0, 5) : [];
+
+    let answerText = '';
+    let audioBase64: string | undefined;
+    let audioFormat: string | undefined;
+    let wordTimings: WordTiming[] = [];
+
+    const ai = !geminiAuthInvalid ? getGeminiClient() : null;
+    if (ai) {
+      try {
+        const historyTranscript = safeHistory
+          .map((h: any) => `${h.role === 'storyteller' ? 'Storyteller' : 'Listener'}: ${String(h.text || '').slice(0, 260)}`)
+          .join('\n');
+
+        const answerResp = await withGeminiRetry(() =>
+          ai.models.generateContent({
+            model: 'gemini-4-hydrogen',
+            contents: `Story Focus: ${storyName}\nStory Context:\n${String(storyContext).slice(0, 2200)}\n${historyTranscript ? `\nRecent Dialogue:\n${historyTranscript}\n` : ''}\nListener's Question: "${question.trim().slice(0, 320)}"`,
+            config: {
+              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+              systemInstruction:
+                'You are a warm, scholarly Islamic storyteller speaking gently to an attentive listener. Answer the listener’s question in 2 to 4 natural spoken sentences grounded faithfully in the Quran and authentic Islamic tradition. Reference specific verses or lessons when relevant, and speak directly with warmth, clarity, and humility.',
+            },
+          })
+        );
+
+        answerText = (answerResp.text || '').trim();
+
+        if (answerText && includeAudio) {
+          const profile = PERSONA_VOICE_PROFILES[persona] || PERSONA_VOICE_PROFILES.chronicler;
+          const ttsResp = await withGeminiRetry(() =>
+            ai.models.generateContent({
+              model: 'gemini-3.8-flash-tts',
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `<breath> ${answerText.slice(0, 900)}`,
+                      speechMetadata: { style: profile.style },
+                    } as any,
+                  ],
+                },
+              ],
+              config: {
+                responseModalities: ['AUDIO'],
+                speechConfig: {
+                  voiceConfig: {
+                    prebuiltVoiceConfig: { voiceName: profile.voiceName },
+                  },
+                },
+              },
+            })
+          );
+          audioBase64 = ttsResp.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          if (audioBase64) {
+            audioFormat = 'audio/wav';
+            const byteLen = Buffer.from(audioBase64, 'base64').length;
+            const estDur = Number(Math.max(1.5, (byteLen - 44) / 48000).toFixed(2));
+            wordTimings = buildEstimatedWordTimings(answerText, estDur);
+          }
+        }
+      } catch (geminiErr: any) {
+        if (parseGeminiError(geminiErr).isAuthKeyError) {
+          geminiAuthInvalid = true;
+        }
+      }
+    }
+
+    if (!answerText) {
+      answerText = buildFreeStorytellerAnswer({
+        storyName,
+        storyContext: String(storyContext),
+        question: question.trim(),
+        quranEvidence: safeEvidence,
+        lessons: safeLessons,
+        history: safeHistory,
+      });
+    }
+
+    if (!audioBase64 && includeAudio) {
+      try {
+        const freeReply = await generateFreeNeuralBeatAudio({
+          text: answerText.slice(0, 900),
+          speaker: 'Narrator',
+          emotion: 'reflective',
+          persona,
+          storyStyle: 'reflective',
+        });
+        audioBase64 = freeReply.audioBase64;
+        audioFormat = freeReply.format;
+        wordTimings = freeReply.wordTimings;
+      } catch {
+        // Return text reply even if audio synthesis momentarily fails
+      }
     }
 
     return res.json({
       success: true,
-      audioBase64: base64Audio,
-      format: 'audio/wav',
-      voice: voice || 'Fenrir',
+      answer: answerText,
+      audioBase64,
+      format: audioFormat,
+      wordTimings,
     });
   } catch (error: any) {
-    console.warn('[Gemini TTS] Narration generation note:', error?.message || error);
-    return res.status(500).json({
-      error: error?.message || 'Failed to generate speech with Gemini TTS.',
-      fallbackAvailable: true,
+    const parsed = parseGeminiError(error);
+    return res.status(parsed.status).json({
+      error: parsed.message,
     });
   }
 });

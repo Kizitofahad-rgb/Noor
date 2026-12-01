@@ -11,7 +11,7 @@
     "lint": "tsc --noEmit"
   },
   "dependencies": {
-    "@google/genai": "^2.27.0",
+    "@google/genai": "^3.3.0",
     "@vis.gl/react-google-maps": "^1.10.1",
     "adhan": "^4.4.6",
     "bcryptjs": "^3.0.3",
@@ -21,6 +21,7 @@
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.16.0",
+    "msedge-tts": "^2.1.1",
     "pg": "^8.23.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

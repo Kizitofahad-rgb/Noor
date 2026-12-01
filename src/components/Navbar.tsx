@@ -19,6 +19,7 @@ import {
 import { useNoor, type TextScaleId } from '@/context/NoorContext';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationContext';
+import { isJumuahBlessedWindow } from '@/lib/jumuahData';
 
 export type TabKey = 'home' | 'sunnah' | 'quran' | 'stories' | 'library' | 'reels' | 'learn' | 'saved' | 'profile';
 
@@ -105,6 +106,11 @@ export function Navbar({
             <span className="font-display font-semibold text-text-primary text-2xl tracking-tight">
               Noor
             </span>
+            {isJumuahBlessedWindow() && (
+              <span className="hidden sm:inline font-ui text-xs font-medium text-accent-gold">
+                · Jumu‘ah
+              </span>
+            )}
           </button>
 
           {/* Zone 2: Clean Typographic Navigation Links */}
@@ -231,9 +237,9 @@ export function Navbar({
                       <div className="flex items-center gap-3">
                         <Bell className="w-4 h-4 text-accent-gold shrink-0" />
                         <div>
-                          <div className="font-ui text-sm font-medium">Prayer Alerts</div>
+                          <div className="font-ui text-sm font-medium">Wisdom & Prayer Alerts</div>
                           <div className="font-ui text-xs text-text-muted">
-                            {isSubscribed && permission === 'granted' ? 'Enabled' : 'Set Adhan reminders'}
+                            {isSubscribed && permission === 'granted' ? 'Connected on this device' : 'Set desktop & wisdom nudges'}
                           </div>
                         </div>
                       </div>
