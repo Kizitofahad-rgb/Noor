@@ -449,13 +449,231 @@ app.get('/api/reels', async (req: Request, res: Response) => {
 });
 
 // ============================================================================
-// FREE & KEYLESS QURAN CONTENT ENDPOINTS (ALQURAN.CLOUD)
+// FREE & KEYLESS RICH QURAN CONTENT ENDPOINTS
+// (Quran.com v4 + Tafsir Ibn Kathir EN + AlQuran.Cloud Al-Muyassar AR)
 // ============================================================================
-// In-memory cache for surah data (reduces network round-trips)
 const surahCache = new Map<number, any>();
+const QURAN_DISK_CACHE_DIR = path.resolve(__dirname, '.cache', 'quran');
+const RICH_SURAH_VERSION = 2;
 
-// Proxy route for full Surah text (Uthmani), English translation (Saheeh International),
-// and Tafsir (Al-Muyassar) - 100% keyless and free
+type ServerTajweedRule = 'madd' | 'waqf' | 'wasl' | 'ghunnah';
+
+function stripHtmlAndDecode(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/<sup[^>]*>[\s\S]*?<\/sup>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function detectWordTajweed(arabicWord: string): ServerTajweedRule[] {
+  const rules: ServerTajweedRule[] = [];
+  if (!arabicWord) return rules;
+
+  // Maddah above (U+0653), Alif Maddah (آ), or dagger alif (U+0670)
+  if (/[\u0653\u0622\u0670]/.test(arabicWord)) {
+    rules.push('madd');
+  }
+  // Ghunnah: Noon/Meem with Shaddah or small high meem / tanween cues
+  if (/[\u0646\u0645]\u0651|[\u06E2\u06ED\u06E8]/.test(arabicWord)) {
+    rules.push('ghunnah');
+  }
+  // Wasl: Alif Wasl (ٱ)
+  if (/\u0671/.test(arabicWord)) {
+    rules.push('wasl');
+  }
+  // Waqf: Quranic pause annotation marks
+  if (/[\u06D6-\u06DC]/.test(arabicWord)) {
+    rules.push('waqf');
+  }
+  return rules;
+}
+
+function extractSpiritualInsights(
+  tafsirEn: string,
+  translation: string,
+  words: Array<{ arabic: string; transliteration: string; translation: string }>
+): string[] {
+  const insights: string[] = [];
+  const seen = new Set<string>();
+
+  if (tafsirEn) {
+    // Clean single-line blocks into sentences
+    const normalized = tafsirEn.replace(/\s+/g, ' ').trim();
+    const rawSentences = normalized
+      .split(/(?<=[.!?])\s+(?=[A-Z"(])/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 42 && s.length <= 240);
+
+    const priorityCues =
+      /\b(means|meaning|indicates|signifies|teaches|Allah|believers|faith|mercy|guidance|wisdom|reminds|command|forbids|heart|righteous|patience|gratitude|reward|warning|lesson|sincere|worship)\b/i;
+    const skipChainCues =
+      /^(Imam Ahmad|Al-Bukhari|Muslim|At-Tirmidhi|Abu Dawud|An-Nasa'i|Ibn Abi Hatim|Ibn Jarir|It was reported|Narrated)\b/i;
+
+    const scored = rawSentences
+      .filter((s) => !skipChainCues.test(s) && !/^"[^"]{0,30}"$/.test(s))
+      .map((s) => {
+        let score = 0;
+        if (priorityCues.test(s)) score += 3;
+        if (s.length >= 65 && s.length <= 185) score += 2;
+        if (!s.includes('(') || s.includes('(meaning')) score += 1;
+        return { s, score };
+      })
+      .sort((a, b) => b.score - a.score);
+
+    for (const item of scored) {
+      const key = item.s.toLowerCase().slice(0, 48);
+      if (!seen.has(key)) {
+        seen.add(key);
+        insights.push(item.s);
+      }
+      if (insights.length >= 3) break;
+    }
+  }
+
+  // Ensure every single verse has meaningful insights (even brief verses or grouped commentary)
+  if (insights.length === 0 && translation) {
+    const cleanTrans = translation.trim();
+    if (cleanTrans.length > 0) {
+      insights.push(`Core Message: ${cleanTrans}`);
+    }
+  }
+
+  if (insights.length < 2 && words && words.length > 0) {
+    const keyTerms = words
+      .filter((w) => w.translation && w.translation.length > 2 && !/^(and|or|in|of|to|the|for|by|from|that|is|on|as)$/i.test(w.translation.trim()))
+      .slice(0, 4)
+      .map((w) => `${w.transliteration || w.arabic} (${w.translation})`);
+    if (keyTerms.length > 0) {
+      insights.push(`Key Quranic Terms: ${keyTerms.join(' · ')}`);
+    }
+  }
+
+  return insights.slice(0, 3);
+}
+
+function readDiskSurahCache(surahId: number): any | null {
+  try {
+    const filePath = path.join(QURAN_DISK_CACHE_DIR, `surah_${surahId}_v${RICH_SURAH_VERSION}.json`);
+    if (fs.existsSync(filePath)) {
+      const raw = fs.readFileSync(filePath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.richVersion === RICH_SURAH_VERSION && Array.isArray(parsed.ayahs) && parsed.ayahs.length > 0) {
+        return parsed;
+      }
+    }
+  } catch {
+    // Ignore disk read failures
+  }
+  return null;
+}
+
+function writeDiskSurahCache(surahId: number, payload: any): void {
+  try {
+    if (!fs.existsSync(QURAN_DISK_CACHE_DIR)) {
+      fs.mkdirSync(QURAN_DISK_CACHE_DIR, { recursive: true });
+    }
+    const filePath = path.join(QURAN_DISK_CACHE_DIR, `surah_${surahId}_v${RICH_SURAH_VERSION}.json`);
+    fs.writeFileSync(filePath, JSON.stringify(payload), 'utf-8');
+  } catch {
+    // Ignore disk write failures in read-only runtimes
+  }
+}
+
+async function fetchQuranComSurah(surahId: number): Promise<any[]> {
+  const baseUrl = `https://api.quran.com/api/v4/verses/by_chapter/${surahId}?language=en&words=true&word_fields=text_uthmani&translations=20&per_page=50`;
+  const page1Res = await fetch(`${baseUrl}&page=1`);
+  if (!page1Res.ok) {
+    throw new Error(`Quran.com returned HTTP ${page1Res.status}`);
+  }
+  const page1Json = (await page1Res.json()) as {
+    verses?: any[];
+    pagination?: { total_pages?: number };
+  };
+  const allVerses: any[] = [...(page1Json.verses || [])];
+  const totalPages = page1Json.pagination?.total_pages || 1;
+
+  if (totalPages > 1) {
+    const pageNums = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
+    const otherPages = await Promise.all(
+      pageNums.map(async (p) => {
+        const res = await fetch(`${baseUrl}&page=${p}`);
+        if (!res.ok) throw new Error(`Quran.com page ${p} failed (${res.status})`);
+        const json = (await res.json()) as { verses?: any[] };
+        return json.verses || [];
+      })
+    );
+    for (const pageVerses of otherPages) {
+      allVerses.push(...pageVerses);
+    }
+  }
+
+  return allVerses;
+}
+
+async function fetchEnglishIbnKathir(surahId: number): Promise<Map<number, string>> {
+  const tafsirMap = new Map<number, string>();
+  try {
+    const url = `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/en-tafisr-ibn-kathir/${surahId}.json`;
+    const res = await fetch(url);
+    if (!res.ok) return tafsirMap;
+    const json = await res.json();
+    const entries: Array<{ ayah: number; text: string }> = Array.isArray(json)
+      ? json
+      : Array.isArray(json?.ayahs)
+      ? json.ayahs
+      : [];
+    for (const entry of entries) {
+      if (entry && typeof entry.ayah === 'number' && entry.text) {
+        const cleaned = stripHtmlAndDecode(entry.text);
+        if (cleaned) {
+          tafsirMap.set(entry.ayah, cleaned);
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`[Tafsir Ibn Kathir EN] Warning for Surah ${surahId}:`, err);
+  }
+  return tafsirMap;
+}
+
+async function fetchAlQuranCloudEditions(surahId: number): Promise<{
+  arabic: any[];
+  english: any[];
+  muyassar: any[];
+} | null> {
+  try {
+    const targetUrl = `${QURAN_API_BASE}/surah/${surahId}/editions/quran-uthmani,en.sahih,ar.muyassar`;
+    const response = await fetch(targetUrl);
+    if (!response.ok) return null;
+    const json = (await response.json()) as {
+      code: number;
+      data?: Array<{ ayahs: Array<{ number: number; numberInSurah: number; text: string }> }>;
+    };
+    if (json.code !== 200 || !json.data || json.data.length < 2) return null;
+    return {
+      arabic: json.data[0]?.ayahs || [],
+      english: json.data[1]?.ayahs || [],
+      muyassar: json.data[2]?.ayahs || [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Proxy route for complete rich Surah study:
+// Uthmani Arabic, Saheeh International English, Word-by-Word + Tajweed,
+// English Tafsir Ibn Kathir, Arabic Tafsir Al-Muyassar, and Spiritual Insights
 app.get('/api/quran/surah/:surahId', async (req: Request, res: Response) => {
   const rawParam = req.params.surahId;
   const paramStr = Array.isArray(rawParam) ? rawParam[0] : (rawParam || '');
@@ -468,51 +686,115 @@ app.get('/api/quran/surah/:surahId', async (req: Request, res: Response) => {
     return res.json(surahCache.get(surahId));
   }
 
+  const diskCached = readDiskSurahCache(surahId);
+  if (diskCached) {
+    surahCache.set(surahId, diskCached);
+    return res.json(diskCached);
+  }
+
   try {
-    const targetUrl = `${QURAN_API_BASE}/surah/${surahId}/editions/quran-uthmani,en.sahih,ar.muyassar`;
-    const response = await fetch(targetUrl);
+    const [quranComResult, ibnKathirMap, alQuranCloudData] = await Promise.all([
+      fetchQuranComSurah(surahId).catch((err) => {
+        console.warn(`[Quran.com] Warning for Surah ${surahId}:`, err);
+        return null;
+      }),
+      fetchEnglishIbnKathir(surahId),
+      fetchAlQuranCloudEditions(surahId),
+    ]);
 
-    if (!response.ok) {
-      throw new Error(`AlQuran Cloud API returned HTTP ${response.status}`);
+    let ayahs: any[] = [];
+    let lastKnownTafsirEn = '';
+
+    if (quranComResult && quranComResult.length > 0) {
+      ayahs = quranComResult.map((v: any, idx: number) => {
+        const verseNum = v.verse_number || idx + 1;
+        const words = Array.isArray(v.words)
+          ? v.words
+              .filter((w: any) => w.char_type_name === 'word')
+              .map((w: any) => {
+                const arabicWord = w.text_uthmani || w.text || '';
+                return {
+                  arabic: arabicWord,
+                  transliteration: w.transliteration?.text || '',
+                  translation: w.translation?.text || '',
+                  tajweed: detectWordTajweed(arabicWord),
+                };
+              })
+          : [];
+
+        const rawTranslation = v.translations?.[0]?.text || alQuranCloudData?.english?.[idx]?.text || '';
+        const translation = stripHtmlAndDecode(rawTranslation);
+        const transliteration = words.map((w: any) => w.transliteration).filter(Boolean).join(' ');
+
+        const directTafsirEn = ibnKathirMap.get(verseNum) || '';
+        if (directTafsirEn) {
+          lastKnownTafsirEn = directTafsirEn;
+        }
+        const tafsirEn =
+          directTafsirEn ||
+          (lastKnownTafsirEn
+            ? `Commentary for this passage is unified with the preceding verses in Tafsir Ibn Kathir:\n\n${lastKnownTafsirEn}`
+            : '');
+        const arabicTafsir = alQuranCloudData?.muyassar?.[idx]?.text || '';
+        const insights = extractSpiritualInsights(directTafsirEn || lastKnownTafsirEn, translation, words);
+
+        return {
+          numberInSurah: verseNum,
+          globalNumber: v.id || alQuranCloudData?.arabic?.[idx]?.number,
+          arabic: v.text_uthmani || alQuranCloudData?.arabic?.[idx]?.text || '',
+          translation,
+          transliteration,
+          words,
+          insights,
+          tafsirEn,
+          arabicTafsir,
+          tafsir: tafsirEn || arabicTafsir,
+        };
+      });
+    } else if (alQuranCloudData && alQuranCloudData.arabic.length > 0) {
+      ayahs = alQuranCloudData.arabic.map((ayah: any, idx: number) => {
+        const verseNum = ayah.numberInSurah;
+        const translation = alQuranCloudData.english?.[idx]?.text || '';
+        const directTafsirEn = ibnKathirMap.get(verseNum) || '';
+        if (directTafsirEn) lastKnownTafsirEn = directTafsirEn;
+        const tafsirEn =
+          directTafsirEn ||
+          (lastKnownTafsirEn
+            ? `Commentary for this passage is unified with the preceding verses in Tafsir Ibn Kathir:\n\n${lastKnownTafsirEn}`
+            : '');
+        const arabicTafsir = alQuranCloudData.muyassar?.[idx]?.text || '';
+        const insights = extractSpiritualInsights(directTafsirEn || lastKnownTafsirEn, translation, []);
+
+        return {
+          numberInSurah: verseNum,
+          globalNumber: ayah.number,
+          arabic: ayah.text,
+          translation,
+          words: [],
+          insights,
+          tafsirEn,
+          arabicTafsir,
+          tafsir: tafsirEn || arabicTafsir,
+        };
+      });
+    } else {
+      throw new Error('Unable to fetch Quran chapter from upstream free APIs');
     }
-
-    const json = (await response.json()) as {
-      code: number;
-      status: string;
-      data: Array<{
-        edition: { identifier: string; type: string };
-        ayahs: Array<{ number: number; numberInSurah: number; text: string }>;
-      }>;
-    };
-
-    if (json.code !== 200 || !json.data || json.data.length < 2) {
-      throw new Error('Incomplete data received from AlQuran Cloud');
-    }
-
-    const arabicEdition = json.data[0];
-    const englishEdition = json.data[1];
-    const tafsirEdition = json.data[2] || null;
-
-    const ayahs = arabicEdition.ayahs.map((ayah, idx) => ({
-      numberInSurah: ayah.numberInSurah,
-      globalNumber: ayah.number,
-      arabic: ayah.text,
-      translation: englishEdition?.ayahs?.[idx]?.text || '',
-      tafsir: tafsirEdition?.ayahs?.[idx]?.text || '',
-    }));
 
     const payload = {
       surahNumber: surahId,
+      richVersion: RICH_SURAH_VERSION,
       ayahs,
-      source: 'alquran.cloud (free & keyless)',
+      source: 'Quran.com v4 + Tafsir Ibn Kathir (EN) + AlQuran Cloud (free & keyless)',
     };
 
     surahCache.set(surahId, payload);
+    writeDiskSurahCache(surahId, payload);
     return res.json(payload);
   } catch (error) {
-    console.warn(`[AlQuran Cloud] Warning: Failed to fetch surah ${surahId}:`, error);
+    console.warn(`[Quran API] Warning: Failed to fetch surah ${surahId}:`, error);
     return res.status(502).json({
-      error: 'Failed to fetch Quran data from AlQuran Cloud',
+      error: 'Failed to fetch Quran data from upstream free providers',
       surahNumber: surahId,
     });
   }
@@ -522,9 +804,10 @@ app.get('/api/quran/surah/:surahId', async (req: Request, res: Response) => {
 app.get('/api/quran/info', (_req: Request, res: Response) => {
   res.json({
     status: 'online',
-    endpoint: QURAN_API_BASE,
+    endpoint: 'https://api.quran.com/api/v4',
     authRequired: false,
-    provider: 'Al Quran Cloud (https://api.alquran.cloud/v1)',
+    richVersion: RICH_SURAH_VERSION,
+    provider: 'Quran.com v4, Tafsir Ibn Kathir (EN), & AlQuran Cloud (free & keyless)',
   });
 });
 

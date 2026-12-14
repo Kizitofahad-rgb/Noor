@@ -40,6 +40,16 @@ export type DayActivityEntry = {
 
 export type ActivityLog = Record<string, DayActivityEntry>;
 
+export type QuranReadingPosition = {
+  surahNumber: number;
+  surahId: string;
+  surahName: string;
+  surahArabic: string;
+  verseNumber: number;
+  totalVerses: number;
+  updatedAt: number;
+};
+
 export function getLocalDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
@@ -62,6 +72,12 @@ type NoorContextType = {
   isLessonCompleted: (id: string) => boolean;
   readSurahs: string[];
   markSurahRead: (id: string) => void;
+  lastQuranPosition: QuranReadingPosition | null;
+  surahBookmarks: Record<number, number>;
+  updateReadingPosition: (
+    surah: { number: number; id: string; name: string; arabic: string; verses: number },
+    verseNumber: number
+  ) => void;
   reciterId: string;
   setReciterId: (id: string) => void;
   audioRate: number;
@@ -167,6 +183,30 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     } catch {
       return ['1'];
     }
+  });
+
+  const [lastQuranPosition, setLastQuranPosition] = useState<QuranReadingPosition | null>(() => {
+    try {
+      const stored = localStorage.getItem(`${STORAGE_PREFIX}last_quran_pos`);
+      if (stored) {
+        const parsed = JSON.parse(stored) as QuranReadingPosition;
+        if (parsed && typeof parsed.surahNumber === 'number' && typeof parsed.verseNumber === 'number') {
+          return parsed;
+        }
+      }
+    } catch {}
+    return null;
+  });
+
+  const [surahBookmarks, setSurahBookmarks] = useState<Record<number, number>>(() => {
+    try {
+      const stored = localStorage.getItem(`${STORAGE_PREFIX}surah_bookmarks`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {}
+    return {};
   });
 
   const [reciterId, setReciterId] = useState<string>(() => {
@@ -413,6 +453,37 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
     recordActivity('quran', `Surah ${id}`);
   };
 
+  const updateReadingPosition = useCallback(
+    (
+      surah: { number: number; id: string; name: string; arabic: string; verses: number },
+      verseNumber: number
+    ) => {
+      const clampedVerse = Math.max(1, Math.min(verseNumber, surah.verses || verseNumber));
+      const nextPosition: QuranReadingPosition = {
+        surahNumber: surah.number,
+        surahId: surah.id,
+        surahName: surah.name,
+        surahArabic: surah.arabic,
+        verseNumber: clampedVerse,
+        totalVerses: surah.verses,
+        updatedAt: Date.now(),
+      };
+      setLastQuranPosition(nextPosition);
+      setSurahBookmarks((prev) => {
+        const next = { ...prev, [surah.number]: clampedVerse };
+        try {
+          localStorage.setItem(`${STORAGE_PREFIX}surah_bookmarks`, JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      setReadSurahs((prev) => (prev.includes(surah.id) ? prev : [...prev, surah.id]));
+      try {
+        localStorage.setItem(`${STORAGE_PREFIX}last_quran_pos`, JSON.stringify(nextPosition));
+      } catch {}
+    },
+    []
+  );
+
   const addUserReflection = (moodKey: MoodId, text: string, ayahReference?: string) => {
     const newRef: UserReflection = {
       id: `ref-${Date.now()}`,
@@ -473,6 +544,9 @@ export function NoorProvider({ children }: { children: React.ReactNode }) {
         isLessonCompleted,
         readSurahs,
         markSurahRead,
+        lastQuranPosition,
+        surahBookmarks,
+        updateReadingPosition,
         reciterId,
         setReciterId,
         audioRate,

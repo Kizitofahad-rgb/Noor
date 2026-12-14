@@ -47,10 +47,10 @@ export function HomeView({
   onPlayAudio,
 }: {
   onNavigate: (tab: any, options?: { storyId?: string }) => void;
-  onOpenSurah: (surah: Surah) => void;
+  onOpenSurah: (surah: Surah, verseNumber?: number) => void;
   onPlayAudio: (state: ActiveAudioState) => void;
 }) {
-  const { mood, setMood, readSurahs, reciterId } = useNoor();
+  const { mood, setMood, readSurahs, reciterId, lastQuranPosition, surahBookmarks } = useNoor();
 
   // Dynamic Greeting States
   const [greetingPool, setGreetingPool] = useState<DynamicGreeting[]>(() => getContextualGreetings());
@@ -171,7 +171,15 @@ export function HomeView({
 
   const reflection = reflections[mood];
   const firstSurah = surahs[0];
-  const isFirstSurahRead = readSurahs.includes(firstSurah.id);
+  const activeTrackedSurah = lastQuranPosition
+    ? surahs.find((s) => s.number === lastQuranPosition.surahNumber)
+    : null;
+  const continueSurah = activeTrackedSurah || firstSurah;
+  const continueVerse =
+    activeTrackedSurah && lastQuranPosition
+      ? lastQuranPosition.verseNumber
+      : surahBookmarks[continueSurah.number];
+  const isContinueSurahRead = readSurahs.includes(continueSurah.id);
   const fastInfo = getNextSunnahFastInfo();
   const todayInspiration = getInspirationForDay(new Date().getDay());
   const isBlessedJumuah = isJumuahBlessedWindow();
@@ -194,14 +202,14 @@ export function HomeView({
     }
   };
 
-  const playFatihah = (e: React.MouseEvent) => {
+  const playContinueSurah = (e: React.MouseEvent) => {
     e.stopPropagation();
-    const url = getSurahAudioUrl(1, reciterId);
+    const url = getSurahAudioUrl(continueSurah.number, reciterId);
     onPlayAudio({
-      title: 'Surah Al-Fatihah',
-      subtitle: 'The Opening · 7 Verses',
+      title: `Surah ${continueSurah.name}`,
+      subtitle: `${continueSurah.meaning} · ${continueSurah.verses} Verses`,
       url,
-      arabicSnippet: 'الفاتحة',
+      arabicSnippet: continueSurah.arabic,
     });
   };
 
@@ -210,7 +218,7 @@ export function HomeView({
       <OfflineSanctuaryBanner
         onOpenSurahById={(num) => {
           const s = surahs.find((x) => x.number === num);
-          if (s) onOpenSurah(s);
+          if (s) onOpenSurah(s, surahBookmarks[s.number]);
         }}
       />
 
@@ -658,39 +666,50 @@ export function HomeView({
         </div>
 
         <OrnamentedCard
-          onClick={() => onOpenSurah(firstSurah)}
+          onClick={() => onOpenSurah(continueSurah, continueVerse)}
           className="p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-5 cursor-pointer"
         >
-          <div className="flex items-center gap-5">
+          <div className="flex items-center gap-5 min-w-0">
             <div className="w-14 h-14 rounded-xl bg-bg-inset border border-[var(--border-subtle)] flex items-center justify-center font-display font-bold text-accent-gold text-2xl tabular-nums shrink-0">
-              01
+              {String(continueSurah.number).padStart(2, '0')}
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-3 flex-wrap">
-                <h3 className="font-display font-semibold text-2xl text-text-primary">{firstSurah.name}</h3>
-                <span className="font-arabic text-accent-gold text-3xl">{firstSurah.arabic}</span>
-                {isFirstSurahRead && (
+                <h3 className="font-display font-semibold text-2xl text-text-primary">
+                  {continueSurah.name}
+                </h3>
+                <span className="font-arabic text-accent-gold text-3xl">{continueSurah.arabic}</span>
+                {isContinueSurahRead && (
                   <span className="font-ui text-sm text-accent-gold inline-flex items-center gap-1">
                     <CheckCircle2 className="w-4 h-4" /> Read
                   </span>
                 )}
               </div>
-              <p className="font-ui text-sm sm:text-base text-text-secondary mt-1">
-                {firstSurah.meaning} · {firstSurah.verses} Verses · {firstSurah.revelation}
+              <p className="font-ui text-sm sm:text-base text-text-secondary mt-1 tabular-nums">
+                {continueSurah.meaning} · {continueSurah.verses} Verses · {continueSurah.revelation}
+                {continueVerse && continueVerse > 0 && (
+                  <span className="text-accent-gold font-semibold">
+                    {' '}· At Ayah {continueVerse} of {continueSurah.verses}
+                  </span>
+                )}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
             <button
-              onClick={playFatihah}
-              className="px-4 py-2.5 rounded-xl bg-bg-inset hover:bg-bg-primary text-text-primary border border-[var(--border-subtle)] font-ui text-sm font-medium inline-flex items-center gap-2 transition-colors cursor-pointer"
+              onClick={playContinueSurah}
+              className="px-4 py-2.5 rounded-xl bg-bg-inset hover:bg-bg-primary text-text-primary border border-[var(--border-subtle)] font-ui text-sm font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Play className="w-4 h-4 text-accent-gold fill-accent-gold" />
               <span>Listen</span>
             </button>
-            <span className="px-5 py-2.5 rounded-xl bg-accent-gold text-bg-primary font-ui text-sm font-semibold inline-flex items-center gap-2">
-              <span>Read Chapter</span>
+            <span className="px-5 py-2.5 rounded-xl bg-accent-gold text-bg-primary font-ui text-sm font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0">
+              <span>
+                {continueVerse && continueVerse > 1
+                  ? `Resume Ayah ${continueVerse}`
+                  : 'Read Chapter'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </span>
           </div>

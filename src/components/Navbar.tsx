@@ -15,10 +15,12 @@ import {
   SlidersHorizontal,
   ChevronDown,
   Type,
+  Download,
 } from 'lucide-react';
 import { useNoor, type TextScaleId } from '@/context/NoorContext';
 import { useAuth } from '@/context/AuthContext';
 import { useNotifications } from '@/context/NotificationContext';
+import { usePWAInstall } from '@/hooks/usePWAInstall';
 import { isJumuahBlessedWindow } from '@/lib/jumuahData';
 
 export type TabKey = 'home' | 'sunnah' | 'quran' | 'stories' | 'library' | 'reels' | 'learn' | 'saved' | 'profile';
@@ -41,6 +43,7 @@ export function Navbar({
   const { savedItems, appTheme, textScale, setTextScale } = useNoor();
   const { user } = useAuth();
   const { isSubscribed, permission } = useNotifications();
+  const { isInstallable, isInstalled, install } = usePWAInstall();
 
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const toolsRef = useRef<HTMLDivElement>(null);
@@ -243,6 +246,25 @@ export function Navbar({
                           </div>
                         </div>
                       </div>
+                    </button>
+                  )}
+
+                  {isInstallable && !isInstalled && (
+                    <button
+                      onClick={async () => {
+                        setIsToolsOpen(false);
+                        await install();
+                      }}
+                      className="w-full px-3 py-2.5 text-left rounded-xl hover:bg-bg-inset text-text-primary transition-colors flex items-center justify-between cursor-pointer"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Download className="w-4 h-4 text-accent-gold shrink-0" />
+                        <div>
+                          <div className="font-ui text-sm font-medium">Install Noor App</div>
+                          <div className="font-ui text-xs text-text-muted">Offline desktop & mobile access</div>
+                        </div>
+                      </div>
+                      <span className="font-ui text-xs text-accent-gold font-medium">Install</span>
                     </button>
                   )}
 

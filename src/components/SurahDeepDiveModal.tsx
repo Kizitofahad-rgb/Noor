@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Download,
   WifiOff,
+  MapPin,
 } from 'lucide-react';
 import type { Surah } from '@/lib/content';
 import { verses } from '@/lib/content';
@@ -31,7 +32,7 @@ import { useNoor } from '@/context/NoorContext';
 import { useAuth } from '@/context/AuthContext';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 import type { ActiveAudioState } from './AudioPlayerBar';
-import { CornerFlourishes, BorderedSubPanel } from './Ornamentation';
+import { CornerFlourishes } from './Ornamentation';
 
 type ViewMode = 'study' | 'mushaf' | 'translation';
 type ReadingTheme = 'emerald' | 'parchment' | 'obsidian' | 'sapphire';
@@ -39,17 +40,32 @@ type FontSize = 'sm' | 'md' | 'lg' | 'xl';
 
 export function SurahDeepDiveModal({
   surah,
+  initialVerseNumber,
   onClose,
   onPlayAudio,
 }: {
   surah: Surah;
+  initialVerseNumber?: number;
   onClose: () => void;
   onPlayAudio: (state: ActiveAudioState) => void;
 }) {
-  const { savedItems, toggleSaved, markSurahRead, reciterId } = useNoor();
+  const {
+    savedItems,
+    toggleSaved,
+    markSurahRead,
+    reciterId,
+    lastQuranPosition,
+    surahBookmarks,
+    updateReadingPosition,
+  } = useNoor();
   const { user, saveProgress, userProgress, openAuthModal, refreshProgress } = useAuth();
   const { isOnline, isCached, cacheSurah, isCaching } = useOfflineStatus();
   const isSurahOffline = isCached(surah.number);
+
+  const resumedStartVerse =
+    initialVerseNumber ||
+    surahBookmarks[surah.number] ||
+    (lastQuranPosition?.surahNumber === surah.number ? lastQuranPosition.verseNumber : 1);
 
   // Reading Experience States
   const [activeTab, setActiveTab] = useState<'study' | 'overview'>('study');
@@ -60,10 +76,16 @@ export function SurahDeepDiveModal({
   const [isZenFocus, setIsZenFocus] = useState(false);
   const [isHeaderCollapsed, setIsHeaderCollapsed] = useState(false);
   const [expandedTafsir, setExpandedTafsir] = useState<number | null>(null);
-  const [activeVerseHighlight, setActiveVerseHighlight] = useState<number | null>(null);
+  const [tafsirLang, setTafsirLang] = useState<'en' | 'ar'>('en');
+  const [activeVerseHighlight, setActiveVerseHighlight] = useState<number | null>(
+    resumedStartVerse > 1 ? resumedStartVerse : null
+  );
+  const [currentReadingVerse, setCurrentReadingVerse] = useState<number>(resumedStartVerse || 1);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lastScrollTop = useRef(0);
+  const hasAutoScrolledRef = useRef(false);
+  const scrollTrackTimeoutRef = useRef<number | null>(null);
 
   const isSurahPracticedInDb = userProgress.some(
     (p) => String(p.surahId) === String(surah.number) && !p.verseId
@@ -139,6 +161,45 @@ export function SurahDeepDiveModal({
     }
   }, [surah.number, isLocalSurahComplete]);
 
+  const scrollToVerseNumber = (verseNum: number, behavior: ScrollBehavior = 'smooth') => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    const el = container.querySelector<HTMLElement>(`[data-ayah-number="${verseNum}"]`);
+    if (el) {
+      el.scrollIntoView({ behavior, block: 'center' });
+      setActiveVerseHighlight(verseNum);
+      setCurrentReadingVerse(verseNum);
+    }
+  };
+
+  const pinReadingSpot = (verseNum: number) => {
+    setCurrentReadingVerse(verseNum);
+    setActiveVerseHighlight(verseNum);
+    updateReadingPosition(surah, verseNum);
+  };
+
+  // Auto-scroll to resumed Ayah once chapter verses are ready
+  useEffect(() => {
+    hasAutoScrolledRef.current = false;
+  }, [surah.number]);
+
+  useEffect(() => {
+    const isContentReady =
+      isLocalSurahComplete || (!isLoadingRemote && remoteAyahs.length > 0);
+    if (!isContentReady || hasAutoScrolledRef.current) return;
+
+    hasAutoScrolledRef.current = true;
+    const targetVerse = resumedStartVerse || 1;
+    updateReadingPosition(surah, targetVerse);
+
+    if (targetVerse > 1) {
+      const timer = window.setTimeout(() => {
+        scrollToVerseNumber(targetVerse, 'smooth');
+      }, 120);
+      return () => window.clearTimeout(timer);
+    }
+  }, [isLocalSurahComplete, isLoadingRemote, remoteAyahs.length, surah.number]);
+
   const isSurahSaved = savedItems.includes(`surah-${surah.id}`);
 
   const playFullSurah = () => {
@@ -153,7 +214,7 @@ export function SurahDeepDiveModal({
   };
 
   const playVerse = (verseNumber: number, fallbackArabic?: string, fallbackTranslation?: string) => {
-    setActiveVerseHighlight(verseNumber);
+    pinReadingSpot(verseNumber);
     const v = surahVerses.find((item) => item.number === verseNumber);
     const url = getVerseAudioUrl(surah.number, verseNumber, reciterId);
     onPlayAudio({
@@ -164,15 +225,43 @@ export function SurahDeepDiveModal({
     });
   };
 
-  // Auto-collapse header when user scrolls down to read
+  // Auto-collapse header & track active reading Ayah while scrolling
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const currentScrollTop = e.currentTarget.scrollTop;
+    const container = e.currentTarget;
+    const currentScrollTop = container.scrollTop;
     if (currentScrollTop > 80 && currentScrollTop > lastScrollTop.current) {
       if (!isHeaderCollapsed) setIsHeaderCollapsed(true);
     } else if (currentScrollTop < 50 || currentScrollTop < lastScrollTop.current - 40) {
       if (isHeaderCollapsed && currentScrollTop < 50) setIsHeaderCollapsed(false);
     }
     lastScrollTop.current = currentScrollTop;
+
+    if (!hasAutoScrolledRef.current || activeTab !== 'study') return;
+
+    if (scrollTrackTimeoutRef.current) {
+      window.clearTimeout(scrollTrackTimeoutRef.current);
+    }
+    scrollTrackTimeoutRef.current = window.setTimeout(() => {
+      const elList = container.querySelectorAll<HTMLElement>('[data-ayah-number]');
+      if (!elList.length) return;
+      const containerRect = container.getBoundingClientRect();
+      const targetLine = containerRect.top + Math.min(180, containerRect.height * 0.28);
+      let matchedAyah: number | null = null;
+      for (const el of elList) {
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom >= targetLine) {
+          const parsed = Number(el.dataset.ayahNumber);
+          if (!Number.isNaN(parsed) && parsed > 0) {
+            matchedAyah = parsed;
+            break;
+          }
+        }
+      }
+      if (matchedAyah && matchedAyah !== currentReadingVerse) {
+        setCurrentReadingVerse(matchedAyah);
+        updateReadingPosition(surah, matchedAyah);
+      }
+    }, 350);
   };
 
   const totalVersesDisplay = surah.verses || remoteAyahs.length || surahVerses.length;
@@ -732,6 +821,32 @@ export function SurahDeepDiveModal({
           ) : (
             /* Verse-by-Verse Study Mode */
             <div className="max-w-4xl mx-auto space-y-5">
+              {/* Resumed Reading Spot Banner */}
+              {resumedStartVerse > 1 && (
+                <div className={`px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm ${currentTheme.subpanelBg} ${currentTheme.border}`}>
+                  <div className="flex items-center gap-2">
+                    <MapPin className={`w-4 h-4 shrink-0 ${currentTheme.accent}`} />
+                    <span className={currentTheme.textSecondary}>
+                      Saved Reading Spot: <strong className={`${currentTheme.textPrimary} tabular-nums`}>Ayah {resumedStartVerse} of {totalVersesDisplay}</strong>
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => scrollToVerseNumber(resumedStartVerse)}
+                      className={`font-semibold hover:underline cursor-pointer ${currentTheme.accent}`}
+                    >
+                      Go to Ayah {resumedStartVerse}
+                    </button>
+                    <button
+                      onClick={() => scrollToVerseNumber(1)}
+                      className={`opacity-75 hover:opacity-100 cursor-pointer ${currentTheme.textSecondary}`}
+                    >
+                      Start from Ayah 1
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Bismillah Opening */}
               {surah.number !== 9 && surah.number !== 1 && (
                 <div className="text-center py-4">
@@ -745,7 +860,7 @@ export function SurahDeepDiveModal({
               )}
 
               {isLocalSurahComplete ? (
-                // Local curated verses with word-by-word Tajweed & reflection notes (Complete Chapters like Al-Fatihah)
+                // Local curated verses with Word-by-Word Tajweed, Key Spiritual Insights, & English Tafsir
                 surahVerses.map((verse) => {
                   const isVerseSaved = savedItems.includes(`verse-${surah.id}-${verse.number}`);
                   const isTafsirOpen = expandedTafsir === verse.number;
@@ -753,10 +868,12 @@ export function SurahDeepDiveModal({
                     (p) => String(p.surahId) === String(surah.number) && String(p.verseId) === String(verse.number)
                   );
                   const isHighlighted = activeVerseHighlight === verse.number;
+                  const isCurrentSpot = currentReadingVerse === verse.number;
 
                   return (
                     <article
                       key={verse.number}
+                      data-ayah-number={verse.number}
                       className={`relative rounded-3xl border p-5 sm:p-7 shadow-xs transition-all ${
                         isHighlighted
                           ? `${currentTheme.highlight} ring-2 ring-accent-gold`
@@ -766,19 +883,31 @@ export function SurahDeepDiveModal({
                       <CornerFlourishes size={10} opacity={0.3} />
 
                       {/* Verse Action Header */}
-                      <div className="flex items-center justify-between pb-3.5 border-b border-inherit">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-inherit">
                         <div className="flex items-center gap-2.5">
-                          <span className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center border shadow-xs ${
+                          <span className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center border shadow-xs tabular-nums ${
                             currentTheme.subpanelBg
                           } ${currentTheme.border} ${currentTheme.accent}`}>
                             {verse.number}
                           </span>
-                          <span className={`text-xs font-bold uppercase tracking-wider ${currentTheme.accent}`}>
+                          <span className={`text-xs font-bold uppercase tracking-wider tabular-nums ${currentTheme.accent}`}>
                             Ayah {verse.number} of {surah.verses}
                           </span>
                         </div>
 
                         <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => pinReadingSpot(verse.number)}
+                            title={isCurrentSpot ? 'Current reading spot saved' : 'Mark this Ayah as your reading spot'}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              isCurrentSpot
+                                ? 'bg-accent-gold/20 border-accent-gold text-accent-gold'
+                                : `${currentTheme.border} ${currentTheme.subpanelBg} opacity-75 hover:opacity-100`
+                            }`}
+                          >
+                            <MapPin className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">{isCurrentSpot ? 'Reading Spot' : 'Pin Spot'}</span>
+                          </button>
                           <button
                             onClick={() => handleToggleVersePracticed(verse.number)}
                             title={isVersePracticed ? 'Marked as practiced' : 'Mark Ayah as practiced'}
@@ -868,15 +997,29 @@ export function SurahDeepDiveModal({
                         </p>
                       </div>
 
+                      {/* Key Spiritual Insights (Local Complete Surahs too) */}
+                      {verse.understanding && verse.understanding.length > 0 && viewMode === 'study' && (
+                        <div className={`mt-4 p-4 rounded-2xl border text-xs sm:text-sm leading-relaxed ${currentTheme.subpanelBg} ${currentTheme.border}`}>
+                          <span className={`font-bold block mb-1.5 uppercase tracking-wider text-xs ${currentTheme.accent}`}>
+                            Key Spiritual Insights:
+                          </span>
+                          <ul className="space-y-1.5 list-disc list-inside">
+                            {verse.understanding.map((pt, i) => (
+                              <li key={i} className={currentTheme.textSecondary}>{pt}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
                       {/* Tafsir Drawer */}
                       {verse.tafsir && (
                         <div className="mt-4 pt-3 border-t border-inherit">
                           <button
                             onClick={() => setExpandedTafsir(isTafsirOpen ? null : verse.number)}
-                            className={`text-xs sm:text-sm hover:underline font-bold inline-flex items-center gap-1.5 uppercase tracking-wider ${currentTheme.accent}`}
+                            className={`text-xs sm:text-sm hover:underline font-bold inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer ${currentTheme.accent}`}
                           >
                             <BookOpen className="w-3.5 h-3.5" />
-                            <span>Tafsir Ibn Kathir (تفسير ابن كثير)</span>
+                            <span>Tafsir Ibn Kathir (English · تفسير ابن كثير)</span>
                             {isTafsirOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
                           {isTafsirOpen && (
@@ -895,7 +1038,7 @@ export function SurahDeepDiveModal({
                   );
                 })
               ) : remoteAyahs.length > 0 ? (
-                /* Complete Chapter from Live API / Offline Storage (all verses starting from Ayah 1) */
+                /* Complete Chapter from Rich Quran API / IndexedDB Offline Sanctuary */
                 remoteAyahs.map((ayah) => {
                   const curated = surahVerses.find((v) => v.number === ayah.numberInSurah);
                   const isVerseSaved = savedItems.includes(`verse-${surah.id}-${ayah.numberInSurah}`);
@@ -904,10 +1047,32 @@ export function SurahDeepDiveModal({
                     (p) => String(p.surahId) === String(surah.number) && String(p.verseId) === String(ayah.numberInSurah)
                   );
                   const isHighlighted = activeVerseHighlight === ayah.numberInSurah;
+                  const isCurrentSpot = currentReadingVerse === ayah.numberInSurah;
+
+                  const activeWords = curated?.words?.length ? curated.words : ayah.words || [];
+                  const activeInsights = curated?.understanding?.length
+                    ? curated.understanding
+                    : ayah.insights || [];
+                  const activeTransliteration = curated?.transliteration || ayah.transliteration || '';
+                  const englishTafsir =
+                    curated?.tafsir ||
+                    ayah.tafsirEn ||
+                    (ayah.tafsir && !/[\u0600-\u06FF]{15,}/.test(ayah.tafsir) ? ayah.tafsir : '');
+                  const arabicTafsirText =
+                    ayah.arabicTafsir ||
+                    (ayah.tafsir && /[\u0600-\u06FF]{15,}/.test(ayah.tafsir) ? ayah.tafsir : '');
+                  const hasAnyTafsir = Boolean(englishTafsir || arabicTafsirText);
+                  const effectiveTafsirLang: 'en' | 'ar' =
+                    tafsirLang === 'ar' && arabicTafsirText
+                      ? 'ar'
+                      : englishTafsir
+                      ? 'en'
+                      : 'ar';
 
                   return (
                     <article
                       key={ayah.numberInSurah}
+                      data-ayah-number={ayah.numberInSurah}
                       className={`relative rounded-3xl border p-5 sm:p-7 shadow-xs transition-all ${
                         isHighlighted
                           ? `${currentTheme.highlight} ring-2 ring-accent-gold`
@@ -917,19 +1082,31 @@ export function SurahDeepDiveModal({
                       <CornerFlourishes size={10} opacity={0.3} />
 
                       {/* Header */}
-                      <div className="flex items-center justify-between pb-3.5 border-b border-inherit">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b border-inherit">
                         <div className="flex items-center gap-2.5">
-                          <span className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center border shadow-xs ${
+                          <span className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center border shadow-xs tabular-nums ${
                             currentTheme.subpanelBg
                           } ${currentTheme.border} ${currentTheme.accent}`}>
                             {ayah.numberInSurah}
                           </span>
-                          <span className={`text-xs font-bold uppercase tracking-wider ${currentTheme.accent}`}>
+                          <span className={`text-xs font-bold uppercase tracking-wider tabular-nums ${currentTheme.accent}`}>
                             Ayah {ayah.numberInSurah} of {surah.verses}
                           </span>
                         </div>
 
                         <div className="flex items-center gap-1.5">
+                          <button
+                            onClick={() => pinReadingSpot(ayah.numberInSurah)}
+                            title={isCurrentSpot ? 'Current reading spot saved' : 'Mark this Ayah as your reading spot'}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                              isCurrentSpot
+                                ? 'bg-accent-gold/20 border-accent-gold text-accent-gold'
+                                : `${currentTheme.border} ${currentTheme.subpanelBg} opacity-75 hover:opacity-100`
+                            }`}
+                          >
+                            <MapPin className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">{isCurrentSpot ? 'Reading Spot' : 'Pin Spot'}</span>
+                          </button>
                           <button
                             onClick={() => handleToggleVersePracticed(ayah.numberInSurah)}
                             title={isAyahPracticed ? 'Marked as practiced' : 'Mark Ayah as practiced'}
@@ -943,7 +1120,7 @@ export function SurahDeepDiveModal({
                           </button>
                           <button
                             onClick={() => playVerse(ayah.numberInSurah, ayah.arabic, ayah.translation)}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs transition-colors uppercase tracking-wider ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs transition-colors uppercase tracking-wider whitespace-nowrap shrink-0 ${
                               currentTheme.border
                             } ${currentTheme.subpanelBg} ${currentTheme.accent} hover:opacity-100`}
                           >
@@ -973,14 +1150,14 @@ export function SurahDeepDiveModal({
                         {ayah.arabic}
                       </div>
 
-                      {/* Word-by-word Tajweed Analysis (if curated) */}
-                      {curated?.words && curated.words.length > 0 && viewMode !== 'translation' && (
+                      {/* Universal Word-by-Word & Tajweed Analysis */}
+                      {activeWords.length > 0 && viewMode !== 'translation' && (
                         <div className={`py-4 px-4 sm:px-5 rounded-2xl border mb-4 ${currentTheme.subpanelBg} ${currentTheme.border}`}>
                           <div className={`text-[11px] font-bold uppercase tracking-wider mb-2.5 ${currentTheme.accent}`}>
                             Word-by-Word Analysis & Tajweed
                           </div>
                           <div className="flex flex-wrap gap-2 justify-end" dir="rtl">
-                            {curated.words.map((w, idx) => {
+                            {activeWords.map((w, idx) => {
                               const rule = w.tajweed?.[0];
                               const style = rule ? tajweedStyles[rule] : null;
                               return (
@@ -996,12 +1173,16 @@ export function SurahDeepDiveModal({
                                   >
                                     {w.arabic}
                                   </div>
-                                  <div className="text-[11px] opacity-75 font-mono mt-0.5" dir="ltr">
-                                    {w.transliteration}
-                                  </div>
-                                  <div className={`text-[11px] font-semibold ${currentTheme.accent}`} dir="ltr">
-                                    {w.translation}
-                                  </div>
+                                  {w.transliteration && (
+                                    <div className="text-[11px] opacity-75 font-mono mt-0.5" dir="ltr">
+                                      {w.transliteration}
+                                    </div>
+                                  )}
+                                  {w.translation && (
+                                    <div className={`text-[11px] font-semibold ${currentTheme.accent}`} dir="ltr">
+                                      {w.translation}
+                                    </div>
+                                  )}
                                 </div>
                               );
                             })}
@@ -1009,48 +1190,90 @@ export function SurahDeepDiveModal({
                         </div>
                       )}
 
-                      {/* English Translation */}
+                      {/* English Translation & Transliteration */}
                       <div className="space-y-2 mt-2">
                         <p className={`font-medium ${currentTheme.textPrimary} ${translationFontSizeClass}`}>
                           {curated?.translation || ayah.translation}
                         </p>
+                        {activeTransliteration && (
+                          <p className={`text-sm italic font-serif ${currentTheme.textSecondary}`}>
+                            {activeTransliteration}
+                          </p>
+                        )}
                       </div>
 
-                      {/* Key Insights (if curated) */}
-                      {curated?.understanding && curated.understanding.length > 0 && viewMode === 'study' && (
+                      {/* Universal Key Spiritual Insights */}
+                      {activeInsights.length > 0 && viewMode === 'study' && (
                         <div className={`mt-4 p-4 rounded-2xl border text-xs sm:text-sm leading-relaxed ${currentTheme.subpanelBg} ${currentTheme.border}`}>
                           <span className={`font-bold block mb-1.5 uppercase tracking-wider text-xs ${currentTheme.accent}`}>
                             Key Spiritual Insights:
                           </span>
                           <ul className="space-y-1.5 list-disc list-inside">
-                            {curated.understanding.map((pt, i) => (
+                            {activeInsights.map((pt, i) => (
                               <li key={i} className={currentTheme.textSecondary}>{pt}</li>
                             ))}
                           </ul>
                         </div>
                       )}
 
-                      {/* Tafsir Accordion */}
-                      {(ayah.tafsir || curated?.tafsir) && (
+                      {/* Universal English Tafsir Accordion (with optional Arabic switcher) */}
+                      {hasAnyTafsir && (
                         <div className="mt-4 pt-3 border-t border-inherit">
                           <button
                             onClick={() => setExpandedTafsir(isTafsirOpen ? null : ayah.numberInSurah)}
-                            className={`text-xs sm:text-sm hover:underline font-bold inline-flex items-center gap-1.5 uppercase tracking-wider ${currentTheme.accent}`}
+                            className={`text-xs sm:text-sm hover:underline font-bold inline-flex items-center gap-1.5 uppercase tracking-wider cursor-pointer ${currentTheme.accent}`}
                           >
                             <BookOpen className="w-3.5 h-3.5" />
-                            <span>Tafsir (تفسير الآية)</span>
+                            <span>
+                              {englishTafsir
+                                ? 'Tafsir Ibn Kathir (English · تفسير ابن كثير)'
+                                : 'Tafsir Al-Muyassar (تفسير الآية)'}
+                            </span>
                             {isTafsirOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                           </button>
                           {isTafsirOpen && (
                             <div className={`mt-3 p-4 sm:p-5 rounded-2xl border text-sm sm:text-base leading-relaxed ${
                               currentTheme.subpanelBg
                             } ${currentTheme.border}`}>
-                              <span className={`font-bold block mb-1.5 uppercase tracking-wider text-xs ${currentTheme.accent}`}>
-                                {curated?.tafsir ? 'تفسير ابن كثير / Tafsir Excerpt:' : 'تفسير مجمع الملك فهد لطباعة المصحف الشريف:'}
-                              </span>
-                              <p className={`leading-relaxed ${curated?.tafsir ? currentTheme.textSecondary : `font-arabic text-lg sm:text-xl text-right leading-loose ${currentTheme.textPrimary}`}`} dir={curated?.tafsir ? 'ltr' : 'rtl'}>
-                                {curated?.tafsir || ayah.tafsir}
-                              </p>
+                              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                                <span className={`font-bold uppercase tracking-wider text-xs ${currentTheme.accent}`}>
+                                  {effectiveTafsirLang === 'en'
+                                    ? 'Tafsir Ibn Kathir (English Commentary):'
+                                    : 'التفسير الميسر (Arabic Commentary):'}
+                                </span>
+                                {englishTafsir && arabicTafsirText && (
+                                  <div className={`inline-flex items-center rounded-lg border p-0.5 text-xs ${currentTheme.border} ${currentTheme.cardBg}`}>
+                                    <button
+                                      onClick={() => setTafsirLang('en')}
+                                      className={`px-2.5 py-0.5 rounded font-semibold cursor-pointer ${
+                                        effectiveTafsirLang === 'en' ? `${currentTheme.subpanelBg} ${currentTheme.accent}` : 'opacity-70'
+                                      }`}
+                                    >
+                                      English
+                                    </button>
+                                    <button
+                                      onClick={() => setTafsirLang('ar')}
+                                      className={`px-2.5 py-0.5 rounded font-semibold cursor-pointer ${
+                                        effectiveTafsirLang === 'ar' ? `${currentTheme.subpanelBg} ${currentTheme.accent}` : 'opacity-70'
+                                      }`}
+                                    >
+                                      العربية
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+
+                              {effectiveTafsirLang === 'en' ? (
+                                <div className={`space-y-2.5 leading-relaxed ${currentTheme.textSecondary}`} dir="ltr">
+                                  {englishTafsir.split(/\n{2,}/).map((para, pIdx) => (
+                                    <p key={pIdx}>{para}</p>
+                                  ))}
+                                </div>
+                              ) : (
+                                <p className={`font-arabic text-lg sm:text-xl text-right leading-loose ${currentTheme.textPrimary}`} dir="rtl">
+                                  {arabicTafsirText}
+                                </p>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1185,12 +1408,12 @@ export function SurahDeepDiveModal({
                   </div>
                 </div>
               ) : isLoadingRemote ? (
-                /* Loading State from AlQuran Cloud API */
+                /* Loading State from Rich Quran API */
                 <div className={`text-center py-20 rounded-3xl border p-8 ${currentTheme.cardBg} ${currentTheme.border}`}>
                   <Loader2 className={`w-10 h-10 animate-spin mx-auto mb-4 ${currentTheme.accent}`} />
-                  <h4 className="font-bold text-xl">Loading Surah Verses & Sacred Text...</h4>
+                  <h4 className="font-bold text-xl">Loading Surah Verses & Study Guide...</h4>
                   <p className={`text-sm mt-1.5 ${currentTheme.textSecondary}`}>
-                    Fetching verified Arabic Uthmani text, Saheeh International translation, and Tafsir Al-Muyassar.
+                    Fetching Arabic Uthmani script, Word-by-Word meanings, Spiritual Insights, and English Tafsir Ibn Kathir.
                   </p>
                 </div>
               ) : surahVerses.length > 0 ? (
@@ -1304,22 +1527,35 @@ export function SurahDeepDiveModal({
           <footer className={`px-6 py-3 border-t text-xs flex flex-wrap items-center justify-between gap-3 shrink-0 ${
             currentTheme.cardBg
           } ${currentTheme.border} ${currentTheme.textSecondary}`}>
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className={`w-4 h-4 shrink-0 ${currentTheme.accent}`} />
-              <span>Full Screen Quran Sanctuary · Reciter: <strong>{reciterId}</strong></span>
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="flex items-center gap-2">
+                <MapPin className={`w-4 h-4 shrink-0 ${currentTheme.accent}`} />
+                <span className="tabular-nums">
+                  Reading Spot: <strong className={currentTheme.textPrimary}>Ayah {currentReadingVerse} of {totalVersesDisplay}</strong>
+                </span>
+              </div>
+              {resumedStartVerse > 1 && currentReadingVerse !== resumedStartVerse && (
+                <button
+                  onClick={() => scrollToVerseNumber(resumedStartVerse)}
+                  className={`font-semibold hover:underline cursor-pointer ${currentTheme.accent}`}
+                >
+                  Jump to Ayah {resumedStartVerse}
+                </button>
+              )}
+              <span className="hidden md:inline opacity-75">· Reciter: <strong>{reciterId}</strong></span>
             </div>
 
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setIsZenFocus(true)}
-                className={`font-semibold hover:underline flex items-center gap-1 ${currentTheme.accent}`}
+                className={`font-semibold hover:underline flex items-center gap-1 cursor-pointer ${currentTheme.accent}`}
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>Enter Zen Focus</span>
               </button>
               <button
                 onClick={onClose}
-                className="font-semibold hover:underline"
+                className="font-semibold hover:underline cursor-pointer"
               >
                 Close Reader
               </button>

@@ -25,18 +25,26 @@ import { surahs, type Surah } from './lib/content';
 
 const VALID_TABS: TabKey[] = ['home', 'sunnah', 'quran', 'stories', 'library', 'reels', 'learn', 'saved', 'profile'];
 
-function parseDeepLinkFromUrl(urlStr?: string): { tab?: TabKey; surahNum?: number; storyId?: string } {
+function parseDeepLinkFromUrl(urlStr?: string): {
+  tab?: TabKey;
+  surahNum?: number;
+  verseNum?: number;
+  storyId?: string;
+} {
   try {
     const parsed = urlStr
       ? new URL(urlStr, window.location.origin)
       : new URL(window.location.href);
     const rawTab = parsed.searchParams.get('tab') as TabKey | null;
     const rawSurah = parsed.searchParams.get('surah');
+    const rawVerse = parsed.searchParams.get('verse');
     const rawStory = parsed.searchParams.get('story');
     const surahNum = rawSurah ? parseInt(rawSurah, 10) : undefined;
+    const verseNum = rawVerse ? parseInt(rawVerse, 10) : undefined;
     return {
       tab: rawTab && VALID_TABS.includes(rawTab) ? rawTab : undefined,
       surahNum: surahNum && !Number.isNaN(surahNum) ? surahNum : undefined,
+      verseNum: verseNum && !Number.isNaN(verseNum) && verseNum > 0 ? verseNum : undefined,
       storyId: rawStory ? rawStory.trim() : undefined,
     };
   } catch {
@@ -60,6 +68,10 @@ function NoorApp() {
     const { surahNum } = parseDeepLinkFromUrl();
     return surahNum ? surahs.find((s) => s.number === surahNum) || null : null;
   });
+  const [selectedSurahInitialVerse, setSelectedSurahInitialVerse] = useState<number | undefined>(() => {
+    const { verseNum } = parseDeepLinkFromUrl();
+    return verseNum;
+  });
   const [selectedStoryId, setSelectedStoryId] = useState<string | undefined>(() => {
     const { storyId } = parseDeepLinkFromUrl();
     return storyId;
@@ -74,7 +86,7 @@ function NoorApp() {
   // Listen for Service Worker notification clicks & browser history navigation
   useEffect(() => {
     const applyDeepLink = (urlStr?: string) => {
-      const { tab, surahNum, storyId } = parseDeepLinkFromUrl(urlStr);
+      const { tab, surahNum, verseNum, storyId } = parseDeepLinkFromUrl(urlStr);
       if (tab === 'saved') {
         setLibraryInitialSection('saved');
         setActiveTab('library');
@@ -86,7 +98,10 @@ function NoorApp() {
       }
       if (surahNum) {
         const found = surahs.find((s) => s.number === surahNum);
-        if (found) setSelectedSurahForDive(found);
+        if (found) {
+          setSelectedSurahForDive(found);
+          setSelectedSurahInitialVerse(verseNum);
+        }
       }
       if (storyId) {
         setSelectedStoryId(storyId);
@@ -142,6 +157,11 @@ function NoorApp() {
 
   const handlePlayAudio = (state: ActiveAudioState) => {
     setActiveAudio(state);
+  };
+
+  const handleOpenSurah = (surah: Surah, verseNumber?: number) => {
+    setSelectedSurahInitialVerse(verseNumber);
+    setSelectedSurahForDive(surah);
   };
 
   const handleNavigate = (tab: any, options?: { storyId?: string }) => {
@@ -204,7 +224,7 @@ function NoorApp() {
         {activeTab === 'home' && (
           <HomeView
             onNavigate={handleNavigate}
-            onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
+            onOpenSurah={handleOpenSurah}
             onPlayAudio={handlePlayAudio}
           />
         )}
@@ -212,13 +232,13 @@ function NoorApp() {
         {activeTab === 'sunnah' && (
           <SunnahView
             onNavigate={handleNavigate}
-            onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
+            onOpenSurah={handleOpenSurah}
           />
         )}
 
         {activeTab === 'quran' && (
           <QuranView
-            onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
+            onOpenSurah={handleOpenSurah}
             onPlayAudio={handlePlayAudio}
             onOpenAudioSettings={() => setIsAudioSettingsOpen(true)}
           />
@@ -227,7 +247,7 @@ function NoorApp() {
         {activeTab === 'stories' && (
           <StoriesView
             initialStoryId={selectedStoryId}
-            onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
+            onOpenSurah={handleOpenSurah}
             onNavigate={handleNavigate}
             onOpenShareModal={() => setIsShareModalOpen(true)}
           />
@@ -236,7 +256,7 @@ function NoorApp() {
         {activeTab === 'library' && (
           <LibraryView
             initialSection={libraryInitialSection}
-            onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
+            onOpenSurah={handleOpenSurah}
             onNavigate={handleNavigate}
           />
         )}
@@ -246,7 +266,7 @@ function NoorApp() {
         {activeTab === 'learn' && (
           <LibraryView
             initialSection="arabic"
-            onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
+            onOpenSurah={handleOpenSurah}
             onNavigate={handleNavigate}
           />
         )}
@@ -254,14 +274,14 @@ function NoorApp() {
         {activeTab === 'saved' && (
           <LibraryView
             initialSection="saved"
-            onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
+            onOpenSurah={handleOpenSurah}
             onNavigate={handleNavigate}
           />
         )}
 
         {activeTab === 'profile' && (
           <ProfileView
-            onOpenSurah={(surah) => setSelectedSurahForDive(surah)}
+            onOpenSurah={handleOpenSurah}
             onNavigate={handleNavigate}
             onOpenShareModal={() => setIsShareModalOpen(true)}
           />
@@ -279,7 +299,11 @@ function NoorApp() {
       {selectedSurahForDive && (
         <SurahDeepDiveModal
           surah={selectedSurahForDive}
-          onClose={() => setSelectedSurahForDive(null)}
+          initialVerseNumber={selectedSurahInitialVerse}
+          onClose={() => {
+            setSelectedSurahForDive(null);
+            setSelectedSurahInitialVerse(undefined);
+          }}
           onPlayAudio={handlePlayAudio}
         />
       )}

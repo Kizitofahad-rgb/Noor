@@ -1,29 +1,45 @@
-// Noor Progressive Web App Service Worker (v4 - Desktop & Offline Sanctuary Edition)
-const STATIC_CACHE = 'noor-static-v4';
-const DYNAMIC_CACHE = 'noor-dynamic-v4';
-const QURAN_CACHE = 'noor-quran-v4';
-const LIBRARY_CACHE = 'noor-library-v4';
-const AUDIO_CACHE = 'noor-audio-v4';
-const FONTS_CACHE = 'noor-fonts-v4';
+// Noor Progressive Web App Service Worker (v5 - Complete Offline Sanctuary Edition)
+const STATIC_CACHE = 'noor-static-v5';
+const DYNAMIC_CACHE = 'noor-dynamic-v5';
+const QURAN_CACHE = 'noor-quran-v5';
+const AUDIO_CACHE = 'noor-audio-v5';
+const FONTS_CACHE = 'noor-fonts-v5';
 
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/icon.svg',
+  '/noor_logo.jpg',
   '/pwa-192x192.png',
   '/pwa-512x512.png',
   '/pwa-maskable-512x512.png',
   '/apple-touch-icon.png',
 ];
 
-// Install: precache the core app shell
+// Install: precache the core app shell + full production bundle manifest when available
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(STATIC_CACHE)
-      .then((cache) => {
-        return cache.addAll(PRECACHE_ASSETS);
+      .then(async (cache) => {
+        await Promise.allSettled(
+          PRECACHE_ASSETS.map((asset) => cache.add(asset).catch(() => null))
+        );
+
+        try {
+          const manifestRes = await fetch('/precache-manifest.json', { cache: 'no-store' });
+          if (manifestRes.ok) {
+            const data = await manifestRes.json();
+            if (Array.isArray(data.urls) && data.urls.length > 0) {
+              await Promise.allSettled(
+                data.urls.map((assetUrl) => cache.add(assetUrl).catch(() => null))
+              );
+            }
+          }
+        } catch {
+          // Dev mode does not use dist/precache-manifest.json
+        }
       })
       .then(() => self.skipWaiting())
   );
@@ -35,7 +51,6 @@ self.addEventListener('activate', (event) => {
     STATIC_CACHE,
     DYNAMIC_CACHE,
     QURAN_CACHE,
-    LIBRARY_CACHE,
     AUDIO_CACHE,
     FONTS_CACHE,
   ];
@@ -46,7 +61,6 @@ self.addEventListener('activate', (event) => {
         return Promise.all(
           cacheNames.map((cacheName) => {
             if (!currentCaches.includes(cacheName)) {
-              console.log('[ServiceWorker] Removing stale cache:', cacheName);
               return caches.delete(cacheName);
             }
           })
@@ -56,17 +70,52 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch event: smart caching strategies tailored for offline Quran & Library access
+// Receive runtime precache requests from the active app shell
+self.addEventListener('message', (event) => {
+  if (!event.data) return;
+
+  if (event.data.type === 'PRECACHE_RUNTIME_URLS' && Array.isArray(event.data.urls)) {
+    const urls = event.data.urls.filter((u) => typeof u === 'string' && u.startsWith('http'));
+    event.waitUntil(
+      caches.open(STATIC_CACHE).then(async (cache) => {
+        await Promise.allSettled(
+          urls.map(async (rawUrl) => {
+            try {
+              const parsed = new URL(rawUrl);
+              if (
+                parsed.pathname.startsWith('/@vite') ||
+                parsed.pathname.startsWith('/@react-refresh') ||
+                parsed.pathname.startsWith('/api/')
+              ) {
+                return;
+              }
+              const existing = await cache.match(rawUrl);
+              if (!existing) {
+                const res = await fetch(rawUrl);
+                if (res && res.ok) {
+                  await cache.put(rawUrl, res);
+                }
+              }
+            } catch {
+              // Skip uncacheable runtime resource
+            }
+          })
+        );
+      })
+    );
+  }
+});
+
+// Fetch event: smart caching strategies tailored for offline Quran, App Shell & Audio access
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // Skip non-GET requests (e.g. POST, PUT, DELETE authentication or submission requests)
   if (request.method !== 'GET') {
     return;
   }
 
-  // Never intercept or cache Vite dev/HMR modules, source files, or non-offline API routes
+  // Never intercept or cache Vite dev/HMR internals or non-offline API routes
   if (
     url.pathname.startsWith('/@vite') ||
     url.pathname.startsWith('/@react-refresh') ||
@@ -80,14 +129,12 @@ self.addEventListener('fetch', (event) => {
     url.searchParams.has('import') ||
     url.searchParams.has('direct') ||
     url.searchParams.has('html-proxy') ||
-    (url.pathname.startsWith('/api/') &&
-      !url.pathname.includes('/api/quran') &&
-      !url.pathname.includes('/api/library'))
+    (url.pathname.startsWith('/api/') && !url.pathname.includes('/api/quran'))
   ) {
     return;
   }
 
-  // 1. Google Fonts Cache (Amiri, Cormorant Garamond, Plus Jakarta Sans, etc.)
+  // 1. Google Fonts Cache (Amiri, Playfair Display, Plus Jakarta Sans, Source Serif 4)
   if (url.origin.includes('fonts.googleapis.com') || url.origin.includes('fonts.gstatic.com')) {
     event.respondWith(
       caches.open(FONTS_CACHE).then((cache) => {
@@ -107,58 +154,50 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Quran Content API Caching (Both local proxy /api/quran/* and public api.alquran.cloud)
-  // Ensures any previously viewed Surah remains 100% accessible when offline
-  if (url.pathname.includes('/api/quran') || url.origin.includes('api.alquran.cloud')) {
+  // 2. Quran Content & Tafsir API Caching (/api/quran/*, api.quran.com, alquran.cloud, jsdelivr tafsir)
+  if (
+    url.pathname.includes('/api/quran') ||
+    url.origin.includes('api.alquran.cloud') ||
+    url.origin.includes('api.quran.com') ||
+    (url.origin.includes('cdn.jsdelivr.net') && url.pathname.includes('tafsir_api'))
+  ) {
     event.respondWith(
       caches.open(QURAN_CACHE).then(async (cache) => {
         const cachedResponse = await cache.match(request);
+        if (cachedResponse) {
+          // Background revalidate when online without blocking instant offline/cached load
+          fetch(request)
+            .then((networkResponse) => {
+              if (networkResponse && networkResponse.status === 200) {
+                cache.put(request, networkResponse.clone());
+              }
+            })
+            .catch(() => {});
+          return cachedResponse;
+        }
 
-        // Try network first to keep data fresh, but fallback seamlessly to cached version if offline
-        const networkFetch = fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              cache.put(request, networkResponse.clone());
-            }
-            return networkResponse;
-          })
-          .catch(() => {
-            // Network failed (offline) -> Return previously cached surah data
-            return cachedResponse;
-          });
-
-        // If we have a cached version and network is slow or offline, return cache immediately
-        return cachedResponse || networkFetch;
+        try {
+          const networkResponse = await fetch(request);
+          if (networkResponse && networkResponse.status === 200) {
+            cache.put(request, networkResponse.clone());
+          }
+          return networkResponse;
+        } catch {
+          return new Response(
+            JSON.stringify({ error: 'Offline and Surah not cached yet' }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
       })
     );
     return;
   }
 
-  // 3. Library API Caching (/api/library)
-  if (url.pathname.includes('/api/library')) {
-    event.respondWith(
-      caches.open(LIBRARY_CACHE).then(async (cache) => {
-        const cachedResponse = await cache.match(request);
-        const networkFetch = fetch(request)
-          .then((networkResponse) => {
-            if (networkResponse && networkResponse.status === 200) {
-              cache.put(request, networkResponse.clone());
-            }
-            return networkResponse;
-          })
-          .catch(() => cachedResponse);
-
-        return cachedResponse || networkFetch;
-      })
-    );
-    return;
-  }
-
-  // 4. Quran Audio Files (EveryAyah and MP3Quran servers)
-  // Caches listened verses and surahs for offline peaceful recitation
+  // 3. Quran Audio Files (EveryAyah & MP3Quran servers)
   if (
     url.origin.includes('mp3quran.net') ||
     url.origin.includes('everyayah.com') ||
+    url.origin.includes('verses.quran.com') ||
     url.pathname.endsWith('.mp3')
   ) {
     event.respondWith(
@@ -168,7 +207,6 @@ self.addEventListener('fetch', (event) => {
 
         try {
           const response = await fetch(request);
-          // Opaque responses from external CDNs can be cached
           if (response && (response.status === 200 || response.type === 'opaque')) {
             cache.put(request, response.clone());
           }
@@ -181,7 +219,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 5. Navigation Requests (HTML / App Shell): Network first with instant cached fallback
+  // 4. Navigation Requests (HTML / App Shell): Network first with instant cached fallback
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -205,12 +243,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 6. Static assets (JS chunks, CSS stylesheets, SVGs, Images, manifest, etc.)
+  // 5. Static & Bundled Assets (JS chunks, CSS stylesheets, bundled images, icons, manifest)
   event.respondWith(
     caches.match(request).then((cached) => {
-      // For Vite hashed assets (/assets/*), cache is immutable and safe to return immediately
       if (cached) {
-        // Background refresh only for non-hashed assets
         if (!url.pathname.startsWith('/assets/')) {
           fetch(request)
             .then((networkResponse) => {
@@ -244,7 +280,6 @@ self.addEventListener('fetch', (event) => {
           return networkResponse;
         })
         .catch(() => {
-          // If image fetch fails offline, return generic fallback icon if available
           if (request.destination === 'image') {
             return caches.match('/icon.svg');
           }
@@ -254,10 +289,8 @@ self.addEventListener('fetch', (event) => {
 });
 
 // ============================================================================
-// 7. PUSH NOTIFICATIONS & NATIVE PHONE LOCK SCREEN ALERTS
+// PUSH NOTIFICATIONS & NATIVE LOCK SCREEN / DESKTOP ALERTS
 // ============================================================================
-
-// Push Event: triggers when server sends a native push alert to Windows Desktop or phone
 self.addEventListener('push', (event) => {
   let data = {};
   if (event.data) {
@@ -291,7 +324,6 @@ self.addEventListener('push', (event) => {
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
-// Notification Click Event: opens or focuses Noor directly on the wisdom section
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
@@ -304,7 +336,6 @@ self.addEventListener('notificationclick', (event) => {
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      // Focus existing Noor window/tab and navigate cleanly via postMessage + navigate fallback
       for (const client of clientList) {
         if (client.url.startsWith(self.location.origin) && 'focus' in client) {
           try {
@@ -318,7 +349,6 @@ self.addEventListener('notificationclick', (event) => {
           return client.focus();
         }
       }
-      // Otherwise open a new window straight to the wisdom URL
       if (clients.openWindow) {
         return clients.openWindow(fullTargetUrl);
       }
