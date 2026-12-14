@@ -1,16 +1,15 @@
 import webpush from 'web-push';
 import { query } from './db.ts';
 
-// Dedicated persistent VAPID key pair for Noor
-export const VAPID_PUBLIC_KEY =
-  process.env.VAPID_PUBLIC_KEY ||
-  'BJihx_6EDKbfT62mgxgpXEMLLv8c8IsVJUH2WlajAGxHUK2HobeKxHLKAKKoNYDvg4dZWtqdo4Tkp2b7CyG8rxg';
+// Load VAPID key pair strictly from environment variables, or generate an ephemeral key pair in memory.
+const envPublicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
+const envPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
+const ephemeralKeys = !envPublicKey || !envPrivateKey ? webpush.generateVAPIDKeys() : null;
 
-export const VAPID_PRIVATE_KEY =
-  process.env.VAPID_PRIVATE_KEY || 'bQ4reZmlWcxXwwJLVSC4RKXHl2PzDjymocLAHGyZWbc';
+export const VAPID_PUBLIC_KEY = envPublicKey || ephemeralKeys!.publicKey;
+const VAPID_PRIVATE_KEY = envPrivateKey || ephemeralKeys!.privateKey;
 
-const VAPID_SUBJECT =
-  process.env.VAPID_SUBJECT || 'mailto:notifications@noor.app';
+const VAPID_SUBJECT = (process.env.VAPID_SUBJECT || '').trim() || 'mailto:notifications@noor.app';
 
 webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
@@ -118,7 +117,7 @@ export async function saveSubscription(
        VALUES ($1, $2, $3, $4, $5, NOW())
        ON CONFLICT (endpoint)
        DO UPDATE SET
-         user_id = EXCLUDED.user_id,
+         user_id = COALESCE(EXCLUDED.user_id, push_subscriptions.user_id),
          p256dh = EXCLUDED.p256dh,
          auth = EXCLUDED.auth,
          preferences = EXCLUDED.preferences,
@@ -130,6 +129,34 @@ export async function saveSubscription(
     console.warn('[WebPush] DB save failed, cached in-memory:', err);
     return true;
   }
+}
+
+export async function getSubscriptionByEndpoint(endpoint: string): Promise<StoredSubscription | null> {
+  if (!endpoint) return null;
+  const cached = inMemorySubscriptions.get(endpoint);
+  if (cached) return cached;
+
+  try {
+    const res = await query(
+      'SELECT user_id, endpoint, p256dh, auth, preferences FROM push_subscriptions WHERE endpoint = $1 LIMIT 1',
+      [endpoint]
+    );
+    if (res.rows && res.rows.length > 0) {
+      const row = res.rows[0];
+      const mapped: StoredSubscription = {
+        userId: row.user_id,
+        endpoint: row.endpoint,
+        p256dh: row.p256dh,
+        auth: row.auth,
+        preferences: typeof row.preferences === 'string' ? JSON.parse(row.preferences) : row.preferences || {},
+      };
+      inMemorySubscriptions.set(endpoint, mapped);
+      return mapped;
+    }
+  } catch {
+    // Fallback to in-memory only
+  }
+  return null;
 }
 
 export async function removeSubscription(endpoint: string): Promise<boolean> {
@@ -214,7 +241,10 @@ export async function sendPushToSubscription(
   }
 }
 
-export async function sendTestNotification(endpoint?: string): Promise<{ success: boolean; count: number }> {
+export async function sendTestNotification(
+  endpoint?: string,
+  allowBroadcastAll = false
+): Promise<{ success: boolean; count: number }> {
   const payload: PushPayload = {
     title: 'Noor · Notifications Connected',
     body: 'You will now receive calming words of wisdom, daily verses, and prayer reminders right on your screen.',
@@ -225,11 +255,16 @@ export async function sendTestNotification(endpoint?: string): Promise<{ success
   };
 
   if (endpoint) {
-    const sub = inMemorySubscriptions.get(endpoint);
-    if (sub) {
-      const ok = await sendPushToSubscription(sub, payload);
-      return { success: ok, count: ok ? 1 : 0 };
+    const sub = await getSubscriptionByEndpoint(endpoint);
+    if (!sub) {
+      return { success: false, count: 0 };
     }
+    const ok = await sendPushToSubscription(sub, payload);
+    return { success: ok, count: ok ? 1 : 0 };
+  }
+
+  if (!allowBroadcastAll) {
+    return { success: false, count: 0 };
   }
 
   const allSubs = await getAllSubscriptions();

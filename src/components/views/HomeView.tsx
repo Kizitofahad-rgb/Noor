@@ -1,11 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Sun,
-  Cloud,
-  Heart,
-  Compass,
-  Sparkles,
-  Feather as FeatherIcon,
   ArrowRight,
   BookOpen,
   Bookmark,
@@ -20,7 +14,7 @@ import {
   Check,
   Copy,
 } from 'lucide-react';
-import { moods, reflections, surahs, type Surah } from '@/lib/content';
+import { surahs, type Surah } from '@/lib/content';
 import {
   getContextualGreetings,
   getInitialGreetingIndex,
@@ -50,7 +44,7 @@ export function HomeView({
   onOpenSurah: (surah: Surah, verseNumber?: number) => void;
   onPlayAudio: (state: ActiveAudioState) => void;
 }) {
-  const { mood, setMood, readSurahs, reciterId, lastQuranPosition, surahBookmarks } = useNoor();
+  const { readSurahs, reciterId, lastQuranPosition, surahBookmarks } = useNoor();
 
   // Dynamic Greeting States
   const [greetingPool, setGreetingPool] = useState<DynamicGreeting[]>(() => getContextualGreetings());
@@ -169,7 +163,6 @@ export function HomeView({
     setTimeout(() => setCopiedDhikrId(null), 2000);
   };
 
-  const reflection = reflections[mood];
   const firstSurah = surahs[0];
   const activeTrackedSurah = lastQuranPosition
     ? surahs.find((s) => s.number === lastQuranPosition.surahNumber)
@@ -183,24 +176,6 @@ export function HomeView({
   const fastInfo = getNextSunnahFastInfo();
   const todayInspiration = getInspirationForDay(new Date().getDay());
   const isBlessedJumuah = isJumuahBlessedWindow();
-
-  const getMoodIcon = (iconName: string) => {
-    switch (iconName) {
-      case 'cloud':
-        return <Cloud className="w-4 h-4" />;
-      case 'sun':
-        return <Sun className="w-4 h-4" />;
-      case 'heart':
-        return <Heart className="w-4 h-4" />;
-      case 'compass':
-        return <Compass className="w-4 h-4" />;
-      case 'sparkles':
-        return <Sparkles className="w-4 h-4" />;
-      case 'feather':
-      default:
-        return <FeatherIcon className="w-4 h-4" />;
-    }
-  };
 
   const playContinueSurah = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -418,79 +393,6 @@ export function HomeView({
             {todayInspiration.story.title}
           </div>
         </button>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* 2. HEART STATE & ANCHORED QURANIC REFLECTION                              */}
-      {/* ========================================================================= */}
-      <section className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h2 className="text-2xl sm:text-3xl font-display font-semibold text-text-primary">
-              How are you arriving today?
-            </h2>
-            <p className="text-base sm:text-lg text-text-secondary mt-1">
-              Select what rests on your heart to receive an anchored Quranic verse.
-            </p>
-          </div>
-        </div>
-
-        {/* Clean Segmented Mood Selector */}
-        <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-none">
-          {moods.map((m) => {
-            const isSelected = m.id === mood;
-            return (
-              <button
-                key={m.id}
-                onClick={() => setMood(m.id)}
-                className={`inline-flex items-center gap-2.5 px-4 py-2.5 rounded-xl font-ui text-sm sm:text-base whitespace-nowrap shrink-0 transition-colors border cursor-pointer ${
-                  isSelected
-                    ? 'bg-accent-gold text-bg-primary border-accent-gold font-semibold'
-                    : 'bg-bg-card text-text-secondary border-[var(--border-subtle)] hover:border-accent-gold/50 hover:text-text-primary font-medium'
-                }`}
-              >
-                {getMoodIcon(m.icon)}
-                <span>{m.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Centered Editorial Verse Display */}
-        <OrnamentedCard className="p-7 sm:p-10 space-y-7">
-          <div className="flex items-center justify-between gap-4 pb-5 border-b border-[var(--border-subtle)] flex-wrap">
-            <div className="font-ui text-sm font-medium text-accent-gold">
-              Anchored Verse · {moods.find((m) => m.id === mood)?.label}
-            </div>
-            <div className="font-ui text-sm font-semibold text-text-secondary">
-              {reflection.reference}
-            </div>
-          </div>
-
-          <div className="py-4 text-center font-arabic text-3xl sm:text-5xl text-accent-gold leading-[2.4] select-text">
-            {reflection.arabic}
-          </div>
-
-          <p className="text-center text-text-primary font-display text-2xl sm:text-3xl max-w-3xl mx-auto leading-snug">
-            “{reflection.translation}”
-          </p>
-
-          <div className="pt-6 border-t border-[var(--border-subtle)] max-w-3xl mx-auto space-y-5">
-            <p className="text-lg text-text-secondary leading-relaxed text-center">
-              {reflection.note}
-            </p>
-            {reflection.tafsirExcerpt && (
-              <BorderedSubPanel className="text-left space-y-1.5">
-                <div className="font-ui text-sm font-semibold text-accent-gold">
-                  Classical Tafsir Context
-                </div>
-                <p className="text-base sm:text-lg text-text-secondary leading-relaxed">
-                  {reflection.tafsirExcerpt}
-                </p>
-              </BorderedSubPanel>
-            )}
-          </div>
-        </OrnamentedCard>
       </section>
 
       {/* ========================================================================= */}

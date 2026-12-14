@@ -40,6 +40,7 @@ export function ReelsView() {
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [showAdminQueue, setShowAdminQueue] = useState(false);
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
   const [searchTopic, setSearchTopic] = useState('');
   const [activeSearchPreset, setActiveSearchPreset] = useState<string>('Islamic reminder short');
 
@@ -95,6 +96,7 @@ export function ReelsView() {
 
   const handleSubmitReel = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmissionError(null);
     if (!formTitle.trim() || !formSpeaker.trim() || !formQuote.trim()) return;
 
     if (!user) {
@@ -103,18 +105,43 @@ export function ReelsView() {
     }
 
     let ytId: string | undefined = undefined;
-    if (formYoutubeUrl.includes('youtube.com/watch?v=')) {
-      ytId = formYoutubeUrl.split('v=')[1]?.split('&')[0];
-    } else if (formYoutubeUrl.includes('youtu.be/')) {
-      ytId = formYoutubeUrl.split('youtu.be/')[1]?.split('?')[0];
-    } else if (formYoutubeUrl.trim()) {
-      ytId = formYoutubeUrl.trim();
+    const rawUrl = formYoutubeUrl.trim();
+    if (rawUrl) {
+      try {
+        const parsed = new URL(rawUrl);
+        const host = parsed.hostname.toLowerCase();
+        const allowedHosts = new Set([
+          'youtube.com',
+          'www.youtube.com',
+          'm.youtube.com',
+          'youtu.be',
+          'www.youtube-nocookie.com',
+        ]);
+        if (parsed.protocol !== 'https:' || !allowedHosts.has(host) || parsed.username || parsed.password) {
+          setSubmissionError('Please enter a valid HTTPS YouTube URL (youtube.com or youtu.be).');
+          return;
+        }
+        if (host === 'youtu.be') {
+          ytId = parsed.pathname.slice(1).split('/')[0];
+        } else {
+          ytId = parsed.searchParams.get('v') || undefined;
+        }
+      } catch {
+        setSubmissionError('Please enter a valid HTTPS YouTube URL (e.g. https://www.youtube.com/watch?v=...).');
+        return;
+      }
     }
 
-    await submitUserReel(
-      formYoutubeUrl.trim() || `https://youtube.com/watch?v=${ytId || '_PiLcpSPfmQ'}`,
+    const finalUrl = rawUrl || `https://www.youtube.com/watch?v=${ytId || '_PiLcpSPfmQ'}`;
+    const saved = await submitUserReel(
+      finalUrl,
       `${formTitle.trim()} (${formSpeaker.trim()}): ${formQuote.trim()}`
     );
+
+    if (!saved) {
+      setSubmissionError('Unable to submit reel. Please check your HTTPS YouTube link and try again.');
+      return;
+    }
 
     addSubmittedReel({
       title: formTitle.trim(),
@@ -493,6 +520,12 @@ export function ReelsView() {
               </div>
             ) : (
               <form onSubmit={handleSubmitReel} className="space-y-4 font-ui">
+                {submissionError && (
+                  <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-200 text-sm flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <span>{submissionError}</span>
+                  </div>
+                )}
                 <div>
                   <label className="text-sm font-semibold text-accent-gold block mb-1">
                     Title *

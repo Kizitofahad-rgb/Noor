@@ -10,18 +10,25 @@ import {
   clearAuthCookie,
   requireAuth,
   optionalAuth,
+  requireAdmin,
+  isAdminRequest,
+  isLoginLocked,
+  recordLoginFailure,
+  clearLoginFailures,
   type AuthenticatedRequest,
 } from './auth.ts';
 import {
   VAPID_PUBLIC_KEY,
   saveSubscription,
   removeSubscription,
+  getSubscriptionByEndpoint,
   sendTestNotification,
   broadcastDevotionalReminder,
   getAllSubscriptions,
+  type NotificationPreferences,
 } from './pushNotifications.ts';
 import { getWorkerStatus, triggerImmediateReminder } from './devotionalWorker.ts';
-import { getGeminiClient, withGeminiRetry } from './geminiClient.ts';
+import { getGeminiClient, getGeminiTtsClient, withGeminiRetry } from './geminiClient.ts';
 import {
   generateFreeNeuralStoryAudio,
   generateFreeNeuralBeatAudio,
@@ -31,6 +38,151 @@ import {
 } from './freeNeuralTts.ts';
 
 export const apiRouter = Router();
+
+// ============================================================================
+// SECURITY VALIDATION HELPERS
+// ============================================================================
+
+const ALLOWED_PROGRESS_STATUSES = new Set(['practiced', 'completed', 'reading']);
+const ALLOWED_NOTIFICATION_CATEGORIES = new Set<keyof NotificationPreferences>([
+  'prayerTimes',
+  'dailyAyah',
+  'eveningAdhkar',
+  'fridayKahf',
+  'quranStreak',
+  'wisdomNudges',
+]);
+const ALLOWED_YOUTUBE_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+  'www.youtube-nocookie.com',
+]);
+
+function isValidEmail(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  return trimmed.length >= 3 && trimmed.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+}
+
+function sanitizePlainText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+}
+
+function isAllowedYouTubeHttpsUrl(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return ALLOWED_YOUTUBE_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function isPrivateOrLocalHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === '0.0.0.0' ||
+    host === '::' ||
+    host === '::1' ||
+    host.startsWith('fe80:') ||
+    host.startsWith('fc') ||
+    host.startsWith('fd')
+  ) {
+    return true;
+  }
+
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    if (a === 127 || a === 10 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+  }
+
+  return false;
+}
+
+function isSafeHttpsEndpoint(raw: unknown): raw is string {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 1024) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    if (!parsed.hostname || isPrivateOrLocalHostname(parsed.hostname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isValidPushKey(raw: unknown): raw is string {
+  return typeof raw === 'string' && raw.length >= 16 && raw.length <= 512 && /^[A-Za-z0-9\-_=+/]+$/.test(raw);
+}
+
+function sanitizeNotificationPreferences(raw: unknown): NotificationPreferences {
+  if (!raw || typeof raw !== 'object') return {};
+  const input = raw as Record<string, unknown>;
+  const out: NotificationPreferences = {};
+
+  if (typeof input.prayerTimes === 'boolean') out.prayerTimes = input.prayerTimes;
+  if (typeof input.dailyAyah === 'boolean') out.dailyAyah = input.dailyAyah;
+  if (typeof input.eveningAdhkar === 'boolean') out.eveningAdhkar = input.eveningAdhkar;
+  if (typeof input.fridayKahf === 'boolean') out.fridayKahf = input.fridayKahf;
+  if (typeof input.quranStreak === 'boolean') out.quranStreak = input.quranStreak;
+  if (typeof input.wisdomNudges === 'boolean') out.wisdomNudges = input.wisdomNudges;
+
+  if (typeof input.wisdomIntervalHours === 'number' && [2, 3, 4, 6].includes(input.wisdomIntervalHours)) {
+    out.wisdomIntervalHours = input.wisdomIntervalHours;
+  }
+  if (
+    typeof input.quietHoursStart === 'number' &&
+    Number.isInteger(input.quietHoursStart) &&
+    input.quietHoursStart >= 0 &&
+    input.quietHoursStart <= 23
+  ) {
+    out.quietHoursStart = input.quietHoursStart;
+  }
+  if (
+    typeof input.quietHoursEnd === 'number' &&
+    Number.isInteger(input.quietHoursEnd) &&
+    input.quietHoursEnd >= 0 &&
+    input.quietHoursEnd <= 23
+  ) {
+    out.quietHoursEnd = input.quietHoursEnd;
+  }
+  if (
+    typeof input.timezoneOffsetMinutes === 'number' &&
+    Number.isFinite(input.timezoneOffsetMinutes) &&
+    input.timezoneOffsetMinutes >= -840 &&
+    input.timezoneOffsetMinutes <= 840
+  ) {
+    out.timezoneOffsetMinutes = Math.round(input.timezoneOffsetMinutes);
+  }
+  if (typeof input.dailyTime === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(input.dailyTime.trim())) {
+    out.dailyTime = input.dailyTime.trim();
+  }
+
+  return out;
+}
+
+function isSafeRelativeUrl(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^\/[a-zA-Z0-9/?=&_-]{0,120}$/.test(raw);
+}
 
 // ============================================================================
 // AUTHENTICATION ROUTES
@@ -44,17 +196,17 @@ apiRouter.post('/auth/signup', async (req: AuthenticatedRequest, res: Response) 
   try {
     const { email, password, displayName } = req.body || {};
 
-    if (!email || typeof email !== 'string' || !email.includes('@')) {
+    if (!isValidEmail(email)) {
       return res.status(400).json({ error: 'Please enter a valid email address.' });
     }
 
-    if (!password || typeof password !== 'string' || password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) {
+      return res.status(400).json({ error: 'Password must be between 8 and 128 characters long.' });
     }
 
-    const cleanName = (typeof displayName === 'string' && displayName.trim())
-      ? displayName.trim()
-      : email.split('@')[0];
+    const sanitizedName = sanitizePlainText(displayName, 60);
+    const fallbackName = sanitizePlainText(email.split('@')[0], 60) || 'Believer';
+    const cleanName = sanitizedName.length >= 2 ? sanitizedName : fallbackName;
 
     const cleanEmail = email.trim().toLowerCase();
 
@@ -64,7 +216,7 @@ apiRouter.post('/auth/signup', async (req: AuthenticatedRequest, res: Response) 
       return res.status(409).json({ error: 'An account with this email address already exists.' });
     }
 
-    // Hash password with bcrypt
+    // Hash password with bcrypt (cost factor 12)
     const passwordHash = await hashPassword(password);
 
     // Insert user into PostgreSQL database
@@ -93,7 +245,7 @@ apiRouter.post('/auth/signup', async (req: AuthenticatedRequest, res: Response) 
         displayName: userRow.display_name,
         createdAt: userRow.created_at,
       },
-      token, // also returned for clients requiring Authorization header
+      token,
     });
   } catch (error) {
     console.error('[Auth Error] Signup failed:', error);
@@ -109,11 +261,18 @@ apiRouter.post('/auth/login', async (req: AuthenticatedRequest, res: Response) =
   try {
     const { email, password } = req.body || {};
 
-    if (!email || !password) {
-      return res.status(400).json({ error: 'Please provide both email and password.' });
+    if (!isValidEmail(email) || typeof password !== 'string' || password.length === 0 || password.length > 128) {
+      return res.status(400).json({ error: 'Please provide a valid email and password.' });
     }
 
-    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanEmail = email.trim().toLowerCase();
+    const lockState = isLoginLocked(cleanEmail);
+    if (lockState.locked) {
+      res.setHeader('Retry-After', String(lockState.retryAfterSec));
+      return res.status(429).json({
+        error: 'Too many failed sign-in attempts. Please wait a few minutes before trying again.',
+      });
+    }
 
     const userResult = await query(
       'SELECT id, email, password_hash, display_name, created_at FROM users WHERE LOWER(email) = $1',
@@ -121,15 +280,19 @@ apiRouter.post('/auth/login', async (req: AuthenticatedRequest, res: Response) =
     );
 
     if (userResult.rows.length === 0) {
+      recordLoginFailure(cleanEmail);
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
     const userRow = userResult.rows[0];
-    const isPasswordValid = await comparePassword(String(password), userRow.password_hash);
+    const isPasswordValid = await comparePassword(password, userRow.password_hash);
 
     if (!isPasswordValid) {
+      recordLoginFailure(cleanEmail);
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
+
+    clearLoginFailures(cleanEmail);
 
     const userPayload = {
       id: userRow.id,
@@ -206,11 +369,10 @@ apiRouter.get('/auth/me', optionalAuth, async (req: AuthenticatedRequest, res: R
 apiRouter.put('/auth/profile', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { displayName } = req.body || {};
-    if (!displayName || typeof displayName !== 'string' || displayName.trim().length < 2) {
-      return res.status(400).json({ error: 'Display name must be at least 2 characters.' });
+    const cleanName = sanitizePlainText(displayName, 60);
+    if (cleanName.length < 2) {
+      return res.status(400).json({ error: 'Display name must be between 2 and 60 characters.' });
     }
-
-    const cleanName = displayName.trim();
 
     const updateRes = await query(
       `UPDATE users 
@@ -295,7 +457,26 @@ apiRouter.post('/progress', requireAuth, async (req: AuthenticatedRequest, res: 
       return res.status(400).json({ error: 'Either surahId or verseId must be provided.' });
     }
 
-    const progressStatus = status || 'practiced';
+    let normalizedSurahId: string | null = null;
+    if (surahId !== undefined && surahId !== null && String(surahId).trim() !== '') {
+      const sNum = Number(surahId);
+      if (!Number.isInteger(sNum) || sNum < 1 || sNum > 114) {
+        return res.status(400).json({ error: 'surahId must be between 1 and 114.' });
+      }
+      normalizedSurahId = String(sNum);
+    }
+
+    let normalizedVerseId: string | null = null;
+    if (verseId !== undefined && verseId !== null && String(verseId).trim() !== '') {
+      const vNum = Number(verseId);
+      if (!Number.isInteger(vNum) || vNum < 1 || vNum > 286) {
+        return res.status(400).json({ error: 'verseId must be a valid verse number.' });
+      }
+      normalizedVerseId = String(vNum);
+    }
+
+    const rawStatus = typeof status === 'string' ? status.trim().toLowerCase() : 'practiced';
+    const progressStatus = ALLOWED_PROGRESS_STATUSES.has(rawStatus) ? rawStatus : 'practiced';
 
     const result = await query(
       `INSERT INTO user_progress (user_id, surah_id, verse_id, status, updated_at)
@@ -303,7 +484,7 @@ apiRouter.post('/progress', requireAuth, async (req: AuthenticatedRequest, res: 
        ON CONFLICT (user_id, surah_id, verse_id)
        DO UPDATE SET status = EXCLUDED.status, updated_at = NOW()
        RETURNING id, user_id, surah_id, verse_id, status, updated_at`,
-      [req.user!.id, surahId ? String(surahId) : null, verseId ? String(verseId) : null, progressStatus]
+      [req.user!.id, normalizedSurahId, normalizedVerseId, progressStatus]
     );
 
     const row = result.rows[0];
@@ -329,7 +510,11 @@ apiRouter.post('/progress', requireAuth, async (req: AuthenticatedRequest, res: 
  */
 apiRouter.delete('/progress/:id', requireAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { id } = req.params;
+    const rawId = req.params.id;
+    const id = Array.isArray(rawId) ? rawId[0] : rawId;
+    if (!id || id.length > 64 || !/^[a-zA-Z0-9_-]+$/.test(id)) {
+      return res.status(400).json({ error: 'Invalid progress identifier.' });
+    }
     await query('DELETE FROM user_progress WHERE id = $1 AND user_id = $2', [id, req.user!.id]);
     return res.json({ success: true });
   } catch (error) {
@@ -380,16 +565,18 @@ apiRouter.post('/reels/submit', requireAuth, async (req: AuthenticatedRequest, r
   try {
     const { videoUrl, caption } = req.body || {};
 
-    if (!videoUrl || typeof videoUrl !== 'string' || videoUrl.trim().length < 5) {
-      return res.status(400).json({ error: 'Please provide a valid video URL or YouTube link.' });
+    if (!isAllowedYouTubeHttpsUrl(videoUrl)) {
+      return res.status(400).json({
+        error: 'Please provide a valid HTTPS YouTube URL (youtube.com or youtu.be).',
+      });
     }
 
-    if (!caption || typeof caption !== 'string' || caption.trim().length < 3) {
-      return res.status(400).json({ error: 'Please provide a caption describing this reflection.' });
+    const cleanCaption = sanitizePlainText(caption, 400);
+    if (cleanCaption.length < 3) {
+      return res.status(400).json({ error: 'Please provide a caption describing this reflection (3-400 characters).' });
     }
 
-    const cleanUrl = videoUrl.trim();
-    const cleanCaption = caption.trim();
+    const cleanUrl = String(videoUrl).trim();
 
     const insertRes = await query(
       `INSERT INTO submitted_reels (user_id, video_url, caption, status, created_at)
@@ -435,12 +622,28 @@ apiRouter.post('/notifications/subscribe', optionalAuth, async (req: Authenticat
   try {
     const { subscription, preferences } = req.body || {};
 
-    if (!subscription || !subscription.endpoint || !subscription.keys) {
-      return res.status(400).json({ error: 'Invalid push subscription payload.' });
+    if (
+      !subscription ||
+      typeof subscription !== 'object' ||
+      !isSafeHttpsEndpoint(subscription.endpoint) ||
+      !subscription.keys ||
+      !isValidPushKey(subscription.keys.p256dh) ||
+      !isValidPushKey(subscription.keys.auth)
+    ) {
+      return res.status(400).json({ error: 'Invalid or unsafe push subscription payload.' });
     }
 
+    const sanitizedSub = {
+      endpoint: subscription.endpoint.trim(),
+      keys: {
+        p256dh: subscription.keys.p256dh,
+        auth: subscription.keys.auth,
+      },
+      expirationTime: typeof subscription.expirationTime === 'number' ? subscription.expirationTime : null,
+    };
+
     const userId = req.user?.id || null;
-    await saveSubscription(subscription, preferences, userId);
+    await saveSubscription(sanitizedSub, sanitizeNotificationPreferences(preferences), userId);
 
     return res.status(201).json({
       success: true,
@@ -456,12 +659,19 @@ apiRouter.post('/notifications/subscribe', optionalAuth, async (req: Authenticat
  * POST /api/notifications/unsubscribe
  * Unregister a phone Web Push subscription
  */
-apiRouter.post('/notifications/unsubscribe', async (req, res: Response) => {
+apiRouter.post('/notifications/unsubscribe', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { endpoint } = req.body || {};
-    if (endpoint) {
-      await removeSubscription(endpoint);
+    if (!isSafeHttpsEndpoint(endpoint)) {
+      return res.status(400).json({ error: 'Valid HTTPS push subscription endpoint is required.' });
     }
+
+    const existing = await getSubscriptionByEndpoint(endpoint.trim());
+    if (existing?.userId && !isAdminRequest(req) && req.user?.id !== existing.userId) {
+      return res.status(403).json({ error: 'You are not authorized to unsubscribe this device.' });
+    }
+
+    await removeSubscription(endpoint.trim());
     return res.json({ success: true, message: 'Unsubscribed from push notifications.' });
   } catch (error) {
     console.error('[Push Unsubscribe Error]', error);
@@ -471,12 +681,49 @@ apiRouter.post('/notifications/unsubscribe', async (req, res: Response) => {
 
 /**
  * POST /api/notifications/send-test
- * Sends an immediate real phone test push alert
+ * Sends an immediate real push test alert to the caller's own device (or broadcast if admin)
  */
-apiRouter.post('/notifications/send-test', async (req, res: Response) => {
+apiRouter.post('/notifications/send-test', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { endpoint } = req.body || {};
-    const result = await sendTestNotification(endpoint);
+    const admin = isAdminRequest(req);
+
+    if (!endpoint) {
+      if (!admin) {
+        return res.status(401).json({
+          success: false,
+          error: 'Device subscription endpoint or administrator authorization is required.',
+        });
+      }
+      const result = await sendTestNotification(undefined, true);
+      return res.json({
+        success: result.success,
+        sentCount: result.count,
+        message: result.success
+          ? 'Test notification sent to active subscribers.'
+          : 'No active device subscriptions found.',
+      });
+    }
+
+    if (!isSafeHttpsEndpoint(endpoint)) {
+      return res.status(400).json({ success: false, error: 'Invalid push subscription endpoint.' });
+    }
+
+    const cleanEndpoint = endpoint.trim();
+    const existing = await getSubscriptionByEndpoint(cleanEndpoint);
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        sentCount: 0,
+        message: 'No active device subscription found. Please enable phone notifications first.',
+      });
+    }
+
+    if (existing.userId && !admin && req.user?.id !== existing.userId) {
+      return res.status(403).json({ success: false, error: 'Forbidden subscription endpoint.' });
+    }
+
+    const result = await sendTestNotification(cleanEndpoint, false);
     return res.json({
       success: result.success,
       sentCount: result.count,
@@ -492,18 +739,24 @@ apiRouter.post('/notifications/send-test', async (req, res: Response) => {
 
 /**
  * POST /api/notifications/trigger-reminder
- * Dispatches a spiritual reminder to subscribed devices
+ * Dispatches a spiritual reminder to all subscribed devices (Administrator only)
  */
-apiRouter.post('/notifications/trigger-reminder', async (req, res: Response) => {
+apiRouter.post('/notifications/trigger-reminder', requireAdmin, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { category, title, body, url } = req.body || {};
-    const validCategory = category || 'prayerTimes';
+    const validCategory: keyof NotificationPreferences = ALLOWED_NOTIFICATION_CATEGORIES.has(category)
+      ? category
+      : 'prayerTimes';
+
+    const cleanTitle = sanitizePlainText(title, 120) || 'Noor · Sacred Moment of Reflection';
+    const cleanBody = sanitizePlainText(body, 300) || 'Pause to reflect on the verses of your Creator.';
+    const cleanUrl = isSafeRelativeUrl(url) ? url : '/';
 
     const sentCount = await broadcastDevotionalReminder(validCategory, {
-      title: title || 'Noor · Sacred Moment of Reflection',
-      body: body || 'Pause to reflect on the verses of your Creator.',
-      url: url || '/',
-      category: validCategory,
+      title: cleanTitle,
+      body: cleanBody,
+      url: cleanUrl,
+      category: validCategory === 'prayerTimes' ? 'prayer' : validCategory === 'fridayKahf' ? 'friday' : validCategory === 'eveningAdhkar' ? 'adhkar' : validCategory === 'wisdomNudges' ? 'wisdom' : validCategory === 'quranStreak' ? 'streak' : 'daily',
     });
 
     return res.json({ success: true, sentCount });
@@ -515,9 +768,9 @@ apiRouter.post('/notifications/trigger-reminder', async (req, res: Response) => 
 
 /**
  * GET /api/notifications/worker-status
- * Check status of the autonomous background reminder worker and active subscriptions
+ * Check status of the autonomous background reminder worker and active subscriptions (Administrator only)
  */
-apiRouter.get('/notifications/worker-status', async (_req, res: Response) => {
+apiRouter.get('/notifications/worker-status', requireAdmin, async (_req: AuthenticatedRequest, res: Response) => {
   try {
     const workerInfo = getWorkerStatus();
     const subs = await getAllSubscriptions();
@@ -534,12 +787,46 @@ apiRouter.get('/notifications/worker-status', async (_req, res: Response) => {
 
 /**
  * POST /api/notifications/trigger-now
- * Force an immediate devotional broadcast (e.g. daily ayah, evening adhkar) to phone lock screen
+ * Trigger an immediate devotional reminder for the caller's own device (or broadcast if admin)
  */
-apiRouter.post('/notifications/trigger-now', async (req, res: Response) => {
+apiRouter.post('/notifications/trigger-now', optionalAuth, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { category } = req.body || {};
-    const result = await triggerImmediateReminder(category || 'dailyAyah');
+    const { category, endpoint } = req.body || {};
+    const validCategory: keyof NotificationPreferences = ALLOWED_NOTIFICATION_CATEGORIES.has(category)
+      ? category
+      : 'dailyAyah';
+    const admin = isAdminRequest(req);
+
+    if (!endpoint) {
+      if (!admin) {
+        return res.status(401).json({
+          success: false,
+          error: 'Device subscription endpoint or administrator authorization is required.',
+        });
+      }
+      const result = await triggerImmediateReminder(validCategory);
+      return res.json(result);
+    }
+
+    if (!isSafeHttpsEndpoint(endpoint)) {
+      return res.status(400).json({ success: false, error: 'Invalid push subscription endpoint.' });
+    }
+
+    const cleanEndpoint = endpoint.trim();
+    const existing = await getSubscriptionByEndpoint(cleanEndpoint);
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        count: 0,
+        error: 'No active device subscription found. Please enable alerts first.',
+      });
+    }
+
+    if (existing.userId && !admin && req.user?.id !== existing.userId) {
+      return res.status(403).json({ success: false, error: 'Forbidden subscription endpoint.' });
+    }
+
+    const result = await triggerImmediateReminder(validCategory, cleanEndpoint);
     return res.json(result);
   } catch (error) {
     console.error('[Trigger Now Error]', error);
@@ -628,26 +915,17 @@ function rememberAudioClip(key: string, clip: CachedAudioClip) {
   storyAudioCache.set(key, clip);
 }
 
+const VALID_STORY_STYLES = new Set(['chronicle', 'bedtime', 'family', 'reflective']);
+const VALID_STORY_MODES = new Set(['solo', 'dialogue']);
+const VALID_PERSONAS = new Set(['chronicler', 'traveler', 'sage']);
+const VALID_VOICES = new Set(['Charon', 'Zephyr', 'Fenrir', 'Kore', 'Puck', 'Aoede', 'Orus', 'Leda']);
+
 function parseGeminiError(error: any): { status: number; message: string; isAuthKeyError: boolean } {
   const raw = String(error?.message || error || '');
-  let parsedMsg = raw;
-  let isAuthKeyError = raw.includes('API_KEY_INVALID') || raw.includes('API key not valid');
-
-  try {
-    const startIdx = raw.indexOf('{');
-    if (startIdx >= 0) {
-      const jsonObj = JSON.parse(raw.slice(startIdx));
-      if (jsonObj?.error?.message) {
-        parsedMsg = jsonObj.error.message;
-      }
-      const details = jsonObj?.error?.details;
-      if (Array.isArray(details) && details.some((d: any) => d?.reason === 'API_KEY_INVALID')) {
-        isAuthKeyError = true;
-      }
-    }
-  } catch {
-    // Keep raw string if not JSON
-  }
+  const isAuthKeyError =
+    raw.includes('API_KEY_INVALID') ||
+    raw.includes('API key not valid') ||
+    raw.includes('PERMISSION_DENIED');
 
   if (isAuthKeyError) {
     return {
@@ -658,10 +936,21 @@ function parseGeminiError(error: any): { status: number; message: string; isAuth
   }
 
   const status = error?.status === 429 ? 429 : error?.status === 403 || error?.status === 400 ? error.status : 500;
-  return { status, message: parsedMsg || 'Unable to process narration request right now.', isAuthKeyError: false };
+  return {
+    status,
+    message: status === 429 ? 'Storyteller is busy right now. Please try again in a moment.' : 'Unable to process narration request right now.',
+    isAuthKeyError: false,
+  };
 }
 
-let geminiAuthInvalid = false;
+let invalidApiKeySignature = '';
+function isGeminiKeyInvalid(): boolean {
+  const currentKey = (process.env.GEMINI_API_KEY || '').trim();
+  return !currentKey || (invalidApiKeySignature !== '' && invalidApiKeySignature === currentKey);
+}
+function markGeminiKeyInvalid() {
+  invalidApiKeySignature = (process.env.GEMINI_API_KEY || '').trim();
+}
 
 function detectEmotionForPassage(text: string, storyStyle: string, positionIndex: number): StoryBeatEmotion {
   if (storyStyle === 'bedtime') return 'calm';
@@ -964,7 +1253,7 @@ apiRouter.get('/stories/capabilities', (_req, res: Response) => {
     freeNeuralEngine: true,
     wordSyncSupported: true,
     streamingBeatsSupported: true,
-    geminiConfigured: Boolean((process.env.GEMINI_API_KEY || '').trim()) && !geminiAuthInvalid,
+    geminiConfigured: !isGeminiKeyInvalid(),
     supportedModels: ['noor-neural-voice', 'gemini-3.8-flash-tts', 'gemini-4-hydrogen'],
   });
 });
@@ -975,28 +1264,33 @@ apiRouter.get('/stories/capabilities', (_req, res: Response) => {
  */
 apiRouter.post('/stories/dramatize', async (req, res: Response) => {
   try {
-    const {
-      storyName = 'Prophet',
-      honorific = '',
-      meaning = '',
-      sceneTitle = 'Chapter',
-      rawText = '',
-      storyStyle = 'chronicle',
-      mode = 'solo',
-      quranEvidence = [],
-      teachingsAndLessons = [],
-    } = req.body || {};
+    const body = req.body || {};
+    const rawText = typeof body.rawText === 'string' ? body.rawText.trim() : '';
 
-    if (!rawText || typeof rawText !== 'string') {
+    if (!rawText) {
       return res.status(400).json({ error: 'Story passage text is required.' });
     }
 
-    const safeEvidence = Array.isArray(quranEvidence) ? quranEvidence.slice(0, 2) : [];
-    const safeLessons = Array.isArray(teachingsAndLessons) ? teachingsAndLessons.slice(0, 3) : [];
+    const storyName = sanitizePlainText(body.storyName, 100) || 'Prophet';
+    const honorific = sanitizePlainText(body.honorific, 40);
+    const meaning = sanitizePlainText(body.meaning, 120);
+    const sceneTitle = sanitizePlainText(body.sceneTitle, 140) || 'Chapter';
+    const storyStyle: string =
+      typeof body.storyStyle === 'string' && VALID_STORY_STYLES.has(body.storyStyle)
+        ? body.storyStyle
+        : 'chronicle';
+    const mode: string =
+      typeof body.mode === 'string' && VALID_STORY_MODES.has(body.mode)
+        ? body.mode
+        : 'solo';
+    const boundedRawText = rawText.slice(0, 6000);
+
+    const safeEvidence = Array.isArray(body.quranEvidence) ? body.quranEvidence.slice(0, 2) : [];
+    const safeLessons = Array.isArray(body.teachingsAndLessons) ? body.teachingsAndLessons.slice(0, 3) : [];
 
     const hashKey = crypto
       .createHash('sha1')
-      .update(`v2|${storyName}|${sceneTitle}|${storyStyle}|${mode}|${rawText.slice(0, 600)}`)
+      .update(`v2|${storyName}|${sceneTitle}|${storyStyle}|${mode}|${boundedRawText.slice(0, 600)}`)
       .digest('hex');
 
     const cachedScript = storyScriptCache.get(hashKey);
@@ -1007,13 +1301,13 @@ apiRouter.post('/stories/dramatize', async (req, res: Response) => {
     const fallbackScript = buildFreeDramatizedScript({
       storyName,
       sceneTitle,
-      rawText,
+      rawText: boundedRawText,
       storyStyle,
       quranEvidence: safeEvidence,
       teachingsAndLessons: safeLessons,
     });
 
-    const ai = !geminiAuthInvalid ? getGeminiClient() : null;
+    const ai = !isGeminiKeyInvalid() ? getGeminiClient() : null;
     if (ai) {
       try {
         const styleInstruction =
@@ -1035,7 +1329,7 @@ Rules:
 5. Style focus: ${styleInstruction}
 
 Passage:
-${rawText.slice(0, 2200)}`;
+${boundedRawText.slice(0, 2200)}`;
 
         const response = await withGeminiRetry(() =>
           ai.models.generateContent({
@@ -1074,13 +1368,13 @@ ${rawText.slice(0, 2200)}`;
           dialogueLines?: Array<{ speaker?: string; text?: string; emotion?: string }>;
         };
 
-        const cleanSpoken = (parsed.spokenText || rawText).trim();
+        const cleanSpoken: string = String(parsed.spokenText || boundedRawText).trim();
         const cleanDialogue = normalizeBeatList(parsed.dialogueLines || [], storyStyle);
-        const soloSentences = cleanSpoken
+        const soloSentences: string[] = cleanSpoken
           .replace(/([.?!…])\s+/g, '$1|')
           .split('|')
-          .map((s) => s.trim())
-          .filter((s) => s.length > 4);
+          .map((s: string) => s.trim())
+          .filter((s: string) => s.length > 4);
         const soloActs = splitIntoBalancedActs(soloSentences.length ? soloSentences : [cleanSpoken], 3);
 
         const result: CachedScript = {
@@ -1103,7 +1397,7 @@ ${rawText.slice(0, 2200)}`;
         return res.json({ success: true, ...result, cached: false });
       } catch (geminiErr: any) {
         if (parseGeminiError(geminiErr).isAuthKeyError) {
-          geminiAuthInvalid = true;
+          markGeminiKeyInvalid();
         }
       }
     }
@@ -1130,22 +1424,20 @@ ${rawText.slice(0, 2200)}`;
  */
 apiRouter.post('/stories/narrate-beat', async (req, res: Response) => {
   try {
-    const {
-      text,
-      speaker = 'Narrator',
-      emotion = 'reflective',
-      persona = 'chronicler',
-      storyStyle = 'chronicle',
-    } = req.body || {};
+    const body = req.body || {};
+    const rawText = typeof body.text === 'string' ? body.text.trim() : '';
 
-    if (!text || typeof text !== 'string' || !text.trim()) {
+    if (!rawText) {
       return res.status(400).json({ error: 'Beat text is required for narration.' });
     }
 
-    const safeSpeaker: 'Narrator' | 'Companion' = speaker === 'Companion' ? 'Companion' : 'Narrator';
-    const safeEmotion = (['calm', 'awe', 'dramatic', 'tender', 'reflective'].includes(emotion)
-      ? emotion
+    const text = rawText.slice(0, 2000);
+    const safeSpeaker: 'Narrator' | 'Companion' = body.speaker === 'Companion' ? 'Companion' : 'Narrator';
+    const safeEmotion = (['calm', 'awe', 'dramatic', 'tender', 'reflective'].includes(body.emotion)
+      ? body.emotion
       : 'reflective') as StoryBeatEmotion;
+    const persona = VALID_PERSONAS.has(body.persona) ? body.persona : 'chronicler';
+    const storyStyle = VALID_STORY_STYLES.has(body.storyStyle) ? body.storyStyle : 'chronicle';
 
     const profile = PERSONA_VOICE_PROFILES[persona] || PERSONA_VOICE_PROFILES.chronicler;
     const toneNote = TONE_MODIFIERS[storyStyle] || TONE_MODIFIERS.chronicle;
@@ -1170,11 +1462,11 @@ apiRouter.post('/stories/narrate-beat', async (req, res: Response) => {
       });
     }
 
-    const ai = !geminiAuthInvalid ? getGeminiClient() : null;
-    if (ai) {
+    const ttsAi = !isGeminiKeyInvalid() ? getGeminiTtsClient() : null;
+    if (ttsAi) {
       try {
         const response = await withGeminiRetry(() =>
-          ai.models.generateContent({
+          ttsAi.models.generateContent({
             model: 'gemini-3.8-flash-tts',
             contents: [
               {
@@ -1227,7 +1519,7 @@ apiRouter.post('/stories/narrate-beat', async (req, res: Response) => {
         }
       } catch (geminiErr: any) {
         if (parseGeminiError(geminiErr).isAuthKeyError) {
-          geminiAuthInvalid = true;
+          markGeminiKeyInvalid();
         }
       }
     }
@@ -1274,21 +1566,21 @@ apiRouter.post('/stories/narrate-beat', async (req, res: Response) => {
  */
 apiRouter.post('/stories/narrate', async (req, res: Response) => {
   try {
-    const {
-      text,
-      dialogueLines,
-      persona = 'chronicler',
-      voice,
-      storyStyle = 'chronicle',
-      mode = 'solo',
-    } = req.body || {};
+    const body = req.body || {};
+    const rawText = typeof body.text === 'string' ? body.text.trim() : '';
 
-    if (!text || typeof text !== 'string') {
+    if (!rawText) {
       return res.status(400).json({ error: 'Story text is required for narration.' });
     }
 
+    const text = rawText.slice(0, 3500);
+    const dialogueLines = Array.isArray(body.dialogueLines) ? body.dialogueLines.slice(0, 6) : undefined;
+    const persona = VALID_PERSONAS.has(body.persona) ? body.persona : 'chronicler';
+    const storyStyle = VALID_STORY_STYLES.has(body.storyStyle) ? body.storyStyle : 'chronicle';
+    const mode = VALID_STORY_MODES.has(body.mode) ? body.mode : 'solo';
+
     const profile = PERSONA_VOICE_PROFILES[persona] || PERSONA_VOICE_PROFILES.chronicler;
-    const primaryVoice = voice || profile.voiceName;
+    const primaryVoice = typeof body.voice === 'string' && VALID_VOICES.has(body.voice) ? body.voice : profile.voiceName;
     const toneNote = TONE_MODIFIERS[storyStyle] || TONE_MODIFIERS.chronicle;
 
     const cacheDigest = crypto
@@ -1310,13 +1602,13 @@ apiRouter.post('/stories/narrate', async (req, res: Response) => {
       });
     }
 
-    const ai = !geminiAuthInvalid ? getGeminiClient() : null;
+    const ttsAi = !isGeminiKeyInvalid() ? getGeminiTtsClient() : null;
     const useDialogueMode =
       mode === 'dialogue' &&
       Array.isArray(dialogueLines) &&
       dialogueLines.length >= 2;
 
-    if (ai) {
+    if (ttsAi) {
       try {
         let base64Audio: string | undefined;
         let usedModel = 'gemini-3.8-flash-tts';
@@ -1339,7 +1631,7 @@ apiRouter.post('/stories/narrate', async (req, res: Response) => {
               });
 
             const response = await withGeminiRetry(() =>
-              ai.models.generateContent({
+              ttsAi.models.generateContent({
                 model: 'gemini-3.8-flash-tts',
                 contents: [{ role: 'user', parts: parts as any }],
                 config: {
@@ -1368,7 +1660,7 @@ apiRouter.post('/stories/narrate', async (req, res: Response) => {
             base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
           } else {
             const response = await withGeminiRetry(() =>
-              ai.models.generateContent({
+              ttsAi.models.generateContent({
                 model: 'gemini-3.8-flash-tts',
                 contents: [
                   {
@@ -1404,7 +1696,7 @@ apiRouter.post('/stories/narrate', async (req, res: Response) => {
           usedModel = 'gemini-3.8-flash-lite-tts';
           const fallbackText = text.replace(/<breath>/gi, '...').replace(/\|[^|]+\|/g, '');
           const liteResponse = await withGeminiRetry(() =>
-            ai.models.generateContent({
+            ttsAi.models.generateContent({
               model: 'gemini-3.8-flash-lite-tts',
               contents: [
                 {
@@ -1458,7 +1750,7 @@ apiRouter.post('/stories/narrate', async (req, res: Response) => {
         }
       } catch (geminiErr: any) {
         if (parseGeminiError(geminiErr).isAuthKeyError) {
-          geminiAuthInvalid = true;
+          markGeminiKeyInvalid();
         }
       }
     }
@@ -1505,31 +1797,30 @@ apiRouter.post('/stories/narrate', async (req, res: Response) => {
  */
 apiRouter.post('/stories/ask', async (req, res: Response) => {
   try {
-    const {
-      storyName = 'Prophet',
-      storyContext = '',
-      question = '',
-      persona = 'chronicler',
-      includeAudio = true,
-      quranEvidence = [],
-      lessons = [],
-      history = [],
-    } = req.body || {};
+    const body = req.body || {};
+    const rawQuestion = typeof body.question === 'string' ? body.question.trim() : '';
 
-    if (!question || typeof question !== 'string' || question.trim().length < 2) {
+    if (rawQuestion.length < 2) {
       return res.status(400).json({ error: 'Please ask a question about the story.' });
     }
 
-    const safeHistory = Array.isArray(history) ? history.slice(-6) : [];
-    const safeEvidence = Array.isArray(quranEvidence) ? quranEvidence.slice(0, 3) : [];
-    const safeLessons = Array.isArray(lessons) ? lessons.slice(0, 5) : [];
+    const storyName = sanitizePlainText(body.storyName, 100) || 'Prophet';
+    const storyContext = typeof body.storyContext === 'string' ? body.storyContext.slice(0, 4000) : '';
+    const question = rawQuestion.slice(0, 400);
+    const persona = VALID_PERSONAS.has(body.persona) ? body.persona : 'chronicler';
+    const includeAudio = body.includeAudio !== false;
+
+    const safeHistory = Array.isArray(body.history) ? body.history.slice(-6) : [];
+    const safeEvidence = Array.isArray(body.quranEvidence) ? body.quranEvidence.slice(0, 3) : [];
+    const safeLessons = Array.isArray(body.lessons) ? body.lessons.slice(0, 5) : [];
 
     let answerText = '';
     let audioBase64: string | undefined;
     let audioFormat: string | undefined;
     let wordTimings: WordTiming[] = [];
 
-    const ai = !geminiAuthInvalid ? getGeminiClient() : null;
+    const ai = !isGeminiKeyInvalid() ? getGeminiClient() : null;
+    const ttsAi = !isGeminiKeyInvalid() ? getGeminiTtsClient() : null;
     if (ai) {
       try {
         const historyTranscript = safeHistory
@@ -1550,10 +1841,10 @@ apiRouter.post('/stories/ask', async (req, res: Response) => {
 
         answerText = (answerResp.text || '').trim();
 
-        if (answerText && includeAudio) {
+        if (answerText && includeAudio && ttsAi) {
           const profile = PERSONA_VOICE_PROFILES[persona] || PERSONA_VOICE_PROFILES.chronicler;
           const ttsResp = await withGeminiRetry(() =>
-            ai.models.generateContent({
+            ttsAi.models.generateContent({
               model: 'gemini-3.8-flash-tts',
               contents: [
                 {
@@ -1586,7 +1877,7 @@ apiRouter.post('/stories/ask', async (req, res: Response) => {
         }
       } catch (geminiErr: any) {
         if (parseGeminiError(geminiErr).isAuthKeyError) {
-          geminiAuthInvalid = true;
+          markGeminiKeyInvalid();
         }
       }
     }

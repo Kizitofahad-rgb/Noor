@@ -53,8 +53,157 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
-app.use(express.json());
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+
+// Core HTTP security headers (iframe-compatible for AI Studio preview)
+app.use((req: Request, res: Response, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(self)');
+  res.setHeader('X-DNS-Prefetch-Control', 'off');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+});
+
+app.use(express.json({ limit: '128kb' }));
 app.use(cookieParser());
+
+// Handle malformed or oversized JSON payloads cleanly without stack traces
+app.use((err: any, _req: Request, res: Response, next: express.NextFunction) => {
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'Request payload exceeds allowed size limit.' });
+  }
+  if (err instanceof SyntaxError && 'body' in err) {
+    return res.status(400).json({ error: 'Malformed JSON request body.' });
+  }
+  return next(err);
+});
+
+// Sliding-window rate limiting across API surfaces (exempts /api/quran/surah for 114-surah offline download)
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+const rateBuckets = new Map<string, RateBucket>();
+
+function consumeRateLimit(key: string, maxRequests: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const existing = rateBuckets.get(key);
+  if (!existing || existing.resetAt <= now) {
+    if (rateBuckets.size > 5000) {
+      for (const [k, v] of rateBuckets.entries()) {
+        if (v.resetAt <= now) rateBuckets.delete(k);
+      }
+    }
+    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  if (existing.count >= maxRequests) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) };
+  }
+  existing.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+app.use('/api', (req: Request, res: Response, next) => {
+  const reqPath = req.path || '';
+  if (reqPath.startsWith('/quran/surah/')) {
+    return next();
+  }
+
+  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  let bucketKey = `gen:${clientIp}`;
+  let limit = 180;
+  let windowMs = 60 * 1000;
+
+  if (reqPath === '/auth/login' || reqPath === '/auth/signup') {
+    bucketKey = `auth:${clientIp}:${reqPath}`;
+    limit = 15;
+    windowMs = 15 * 60 * 1000;
+  } else if (
+    reqPath.startsWith('/stories/') ||
+    reqPath === '/notifications/send-test' ||
+    reqPath === '/notifications/trigger-now' ||
+    reqPath === '/notifications/trigger-reminder' ||
+    reqPath === '/notifications/subscribe' ||
+    reqPath === '/notifications/unsubscribe'
+  ) {
+    bucketKey = `sens:${clientIp}`;
+    limit = 45;
+    windowMs = 5 * 60 * 1000;
+  }
+
+  const verdict = consumeRateLimit(bucketKey, limit, windowMs);
+  if (!verdict.allowed) {
+    res.setHeader('Retry-After', String(verdict.retryAfterSec));
+    return res.status(429).json({
+      error: 'Too many requests. Please wait a moment and try again.',
+    });
+  }
+
+  return next();
+});
+
+// CSRF Origin / Referer and custom-header check for state-changing /api requests
+app.use('/api', (req: Request, res: Response, next) => {
+  const method = req.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return next();
+  }
+
+  const expectedHosts = new Set<string>();
+  const addHosts = (raw?: string | string[]) => {
+    if (!raw) return;
+    const str = Array.isArray(raw) ? raw.join(',') : raw;
+    for (const part of str.split(',')) {
+      const cleaned = part.trim().toLowerCase();
+      if (cleaned) expectedHosts.add(cleaned);
+    }
+  };
+  addHosts(req.headers['x-forwarded-host']);
+  addHosts(req.headers.host);
+
+  const originHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+  const refererHeader = typeof req.headers.referer === 'string' ? req.headers.referer.trim() : '';
+
+  if (originHeader) {
+    try {
+      const originHost = new URL(originHeader).host.toLowerCase();
+      if (!expectedHosts.has(originHost)) {
+        return res.status(403).json({ error: 'Cross-origin request rejected.' });
+      }
+      return next();
+    } catch {
+      return res.status(403).json({ error: 'Invalid request origin.' });
+    }
+  }
+
+  if (refererHeader) {
+    try {
+      const refererHost = new URL(refererHeader).host.toLowerCase();
+      if (!expectedHosts.has(refererHost)) {
+        return res.status(403).json({ error: 'Cross-site referer rejected.' });
+      }
+      return next();
+    } catch {
+      return res.status(403).json({ error: 'Invalid request referer.' });
+    }
+  }
+
+  const hasCookieAuth = Boolean(req.cookies && typeof req.cookies.noor_token === 'string' && req.cookies.noor_token);
+  const hasBearer = typeof req.headers.authorization === 'string' && req.headers.authorization.startsWith('Bearer ');
+  const hasRequestedWith = req.headers['x-requested-with'] === 'XMLHttpRequest';
+
+  if (hasCookieAuth && !hasBearer && !hasRequestedWith) {
+    return res.status(403).json({ error: 'Missing request origin verification.' });
+  }
+
+  return next();
+});
 
 // Serve static assets from public/ (PWA manifest, icons, service worker)
 app.use(express.static(path.resolve(__dirname, 'public')));
@@ -79,12 +228,6 @@ app.get('/health', (_req: Request, res: Response) => {
     status: 'healthy',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
-    port: PORT,
-    host: HOST,
-    env: process.env.NODE_ENV || 'production',
-    youtubeApiConfigured: Boolean(YOUTUBE_API_KEY),
-    quranProvider: 'AlQuran Cloud (Keyless & Free)',
-    quranApiBase: QURAN_API_BASE,
   });
 });
 
@@ -279,7 +422,8 @@ const verifiedFallbackReels = [
 
 // Server-side route to fetch verified, embeddable YouTube videos
 app.get('/api/reels', async (req: Request, res: Response) => {
-  const query = (req.query.q as string)?.trim() || 'Islamic reminder short';
+  const rawQuery = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  const query = (rawQuery || 'Islamic reminder short').slice(0, 100);
   const apiKey = YOUTUBE_API_KEY;
 
   if (!apiKey) {
@@ -300,7 +444,9 @@ app.get('/api/reels', async (req: Request, res: Response) => {
     searchUrl.searchParams.set('q', query);
     searchUrl.searchParams.set('key', apiKey);
 
-    const searchResponse = await fetch(searchUrl.toString());
+    const searchResponse = await fetch(searchUrl.toString(), {
+      signal: AbortSignal.timeout(12000),
+    });
     if (!searchResponse.ok) {
       const errText = await searchResponse.text();
       console.warn('YouTube search API warning:', searchResponse.status, errText);
@@ -329,7 +475,9 @@ app.get('/api/reels', async (req: Request, res: Response) => {
     videosUrl.searchParams.set('id', videoIds.join(','));
     videosUrl.searchParams.set('key', apiKey);
 
-    const videosResponse = await fetch(videosUrl.toString());
+    const videosResponse = await fetch(videosUrl.toString(), {
+      signal: AbortSignal.timeout(12000),
+    });
     if (!videosResponse.ok) {
       const errText = await videosResponse.text();
       console.warn('YouTube videos API warning:', videosResponse.status, errText);
@@ -592,7 +740,7 @@ function writeDiskSurahCache(surahId: number, payload: any): void {
 
 async function fetchQuranComSurah(surahId: number): Promise<any[]> {
   const baseUrl = `https://api.quran.com/api/v4/verses/by_chapter/${surahId}?language=en&words=true&word_fields=text_uthmani&translations=20&per_page=50`;
-  const page1Res = await fetch(`${baseUrl}&page=1`);
+  const page1Res = await fetch(`${baseUrl}&page=1`, { signal: AbortSignal.timeout(12000) });
   if (!page1Res.ok) {
     throw new Error(`Quran.com returned HTTP ${page1Res.status}`);
   }
@@ -607,7 +755,7 @@ async function fetchQuranComSurah(surahId: number): Promise<any[]> {
     const pageNums = Array.from({ length: totalPages - 1 }, (_, i) => i + 2);
     const otherPages = await Promise.all(
       pageNums.map(async (p) => {
-        const res = await fetch(`${baseUrl}&page=${p}`);
+        const res = await fetch(`${baseUrl}&page=${p}`, { signal: AbortSignal.timeout(12000) });
         if (!res.ok) throw new Error(`Quran.com page ${p} failed (${res.status})`);
         const json = (await res.json()) as { verses?: any[] };
         return json.verses || [];
@@ -625,7 +773,7 @@ async function fetchEnglishIbnKathir(surahId: number): Promise<Map<number, strin
   const tafsirMap = new Map<number, string>();
   try {
     const url = `https://cdn.jsdelivr.net/gh/spa5k/tafsir_api@main/tafsir/en-tafisr-ibn-kathir/${surahId}.json`;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: AbortSignal.timeout(12000) });
     if (!res.ok) return tafsirMap;
     const json = await res.json();
     const entries: Array<{ ayah: number; text: string }> = Array.isArray(json)
@@ -654,7 +802,7 @@ async function fetchAlQuranCloudEditions(surahId: number): Promise<{
 } | null> {
   try {
     const targetUrl = `${QURAN_API_BASE}/surah/${surahId}/editions/quran-uthmani,en.sahih,ar.muyassar`;
-    const response = await fetch(targetUrl);
+    const response = await fetch(targetUrl, { signal: AbortSignal.timeout(12000) });
     if (!response.ok) return null;
     const json = (await response.json()) as {
       code: number;
@@ -905,8 +1053,7 @@ async function setupFrontendMiddleware() {
         <body>
           <div class="card">
             <h1>Noor Server Active</h1>
-            <p>The backend server is running successfully on port ${PORT}.</p>
-            <p>Run <code>npm run build</code> to compile the frontend assets.</p>
+            <p>The backend server is running normally.</p>
             <p><a href="/health" style="color: #C9A55C;">Check Health Status</a></p>
           </div>
         </body>

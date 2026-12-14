@@ -50,27 +50,26 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | null>(null);
 
-const TOKEN_KEY = 'noor_auth_jwt_token';
+const LEGACY_TOKEN_KEY = 'noor_auth_jwt_token';
 const USER_KEY = 'noor_auth_user_profile';
 
-function getStoredToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
+// Store session bearer token strictly in JavaScript memory (never persistent Web Storage)
+let inMemoryToken: string | null = null;
+
+try {
+  if (typeof window !== 'undefined' && window.localStorage) {
+    window.localStorage.removeItem(LEGACY_TOKEN_KEY);
   }
+} catch {
+  // Ignore storage issues
+}
+
+function getStoredToken(): string | null {
+  return inMemoryToken;
 }
 
 function setStoredToken(token: string | null) {
-  try {
-    if (token) {
-      localStorage.setItem(TOKEN_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_KEY);
-    }
-  } catch {
-    // Ignore storage issues
-  }
+  inMemoryToken = token || null;
 }
 
 function getStoredUser(): UserProfile | null {
@@ -96,7 +95,10 @@ function setStoredUser(user: UserProfile | null) {
 
 export function getAuthHeaders(extraHeaders: Record<string, string> = {}): Record<string, string> {
   const token = getStoredToken();
-  const headers: Record<string, string> = { ...extraHeaders };
+  const headers: Record<string, string> = {
+    'X-Requested-With': 'XMLHttpRequest',
+    ...extraHeaders,
+  };
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
@@ -118,7 +120,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const checkSession = useCallback(async () => {
     try {
       setIsLoading(true);
-      const token = getStoredToken();
       const localUser = getStoredUser();
       if (localUser && !user) {
         setUser(localUser);
@@ -135,16 +136,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (data.user) {
           setUser(data.user);
           setStoredUser(data.user);
-        }
-      } else if (res.status === 401) {
-        // Only clear if server explicitly says token is invalid
-        if (!token) {
+        } else {
+          setStoredToken(null);
           setUser(null);
           setStoredUser(null);
         }
+      } else if (res.status === 401) {
+        setStoredToken(null);
+        setUser(null);
+        setStoredUser(null);
       }
     } catch {
-      // Offline fallback: keep cached user
+      // Offline fallback: keep cached user display profile only
       const cached = getStoredUser();
       if (cached) setUser(cached);
     } finally {
@@ -210,7 +213,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       const res = await fetch('/api/auth/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         credentials: 'include',
         body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
       });
@@ -241,7 +247,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setError(null);
       const res = await fetch('/api/auth/signup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
         credentials: 'include',
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
@@ -303,6 +312,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
+      if (data.token) {
+        setStoredToken(data.token);
+      }
       setUser(data.user);
       setStoredUser(data.user);
       return true;
@@ -361,6 +373,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (res.ok) {
         await refreshUserReels();
         return true;
+      }
+      try {
+        const data = await res.json();
+        if (data?.error) setError(data.error);
+      } catch {
+        // Ignore parse error
       }
       return false;
     } catch {

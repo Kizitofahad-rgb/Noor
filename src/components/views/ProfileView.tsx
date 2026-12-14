@@ -23,13 +23,25 @@ import {
   Smartphone,
   Type,
 } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, getAuthHeaders } from '@/context/AuthContext';
 import { useNoor, type TextScaleId } from '@/context/NoorContext';
 import { useNotifications } from '@/context/NotificationContext';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
 import { OrnamentedCard, BorderedSubPanel } from '../Ornamentation';
 import { SpiritualActivityTracker } from '../SpiritualActivityTracker';
 import { surahs, type Surah } from '@/lib/content';
+
+function getSafeHttpsUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
 
 interface ProfileViewProps {
   onOpenSurah?: (surah: Surah) => void;
@@ -155,7 +167,11 @@ export function ProfileView({ onOpenSurah, onNavigate, onOpenShareModal }: Profi
 
   const handleDeleteProgress = async (id: string) => {
     try {
-      const res = await fetch(`/api/progress/${id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/progress/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getAuthHeaders(),
+        credentials: 'include',
+      });
       if (res.ok) {
         await refreshProgress();
       }
@@ -586,15 +602,27 @@ export function ProfileView({ onOpenSurah, onNavigate, onOpenShareModal }: Profi
                   </p>
 
                   <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between font-ui text-xs">
-                    <a
-                      href={reel.videoUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-accent-gold hover:underline flex items-center gap-1.5 font-medium truncate max-w-[240px]"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{reel.videoUrl}</span>
-                    </a>
+                    {(() => {
+                      const safeUrl = getSafeHttpsUrl(reel.videoUrl);
+                      if (!safeUrl) {
+                        return (
+                          <span className="text-text-muted truncate max-w-[240px]">
+                            Unverified video link
+                          </span>
+                        );
+                      }
+                      return (
+                        <a
+                          href={safeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-accent-gold hover:underline flex items-center gap-1.5 font-medium truncate max-w-[240px]"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">{safeUrl}</span>
+                        </a>
+                      );
+                    })()}
 
                     <span className="text-text-muted">
                       {isPending ? 'Pending review' : 'Reviewed'}

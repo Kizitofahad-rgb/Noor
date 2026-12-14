@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { triggerWisdomNudgeNow } from '@/lib/devotionalScheduler';
+import { getAuthHeaders } from '@/context/AuthContext';
 
 export interface NotificationPreferences {
   prayerTimes: boolean;
@@ -99,16 +100,10 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   const syncSubscriptionWithServer = useCallback(
     async (sub: PushSubscription, prefsToSync: NotificationPreferences) => {
-      const token = localStorage.getItem('noor_auth_jwt_token');
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
       await fetch('/api/notifications/subscribe', {
         method: 'POST',
-        headers,
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        credentials: 'include',
         body: JSON.stringify({
           subscription: sub.toJSON(),
           preferences: {
@@ -218,18 +213,18 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
       let vapidPublicKey = '';
       try {
-        const res = await fetch('/api/notifications/vapid-key');
+        const res = await fetch('/api/notifications/vapid-key', { credentials: 'include' });
         if (res.ok) {
           const data = await res.json();
-          vapidPublicKey = data.publicKey;
+          vapidPublicKey = typeof data.publicKey === 'string' ? data.publicKey : '';
         }
       } catch (err) {
         console.warn('[Notifications] Failed to fetch VAPID key:', err);
       }
 
       if (!vapidPublicKey) {
-        vapidPublicKey =
-          'BJihx_6EDKbfT62mgxgpXEMLLv8c8IsVJUH2WlajAGxHUK2HobeKxHLKAKKoNYDvg4dZWtqdo4Tkp2b7CyG8rxg';
+        setLastTestStatus('Unable to retrieve server push credentials. Please check your connection and try again.');
+        return false;
       }
 
       let subscription: PushSubscription | null = null;
@@ -285,7 +280,8 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
           await sub.unsubscribe();
           await fetch('/api/notifications/unsubscribe', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            credentials: 'include',
             body: JSON.stringify({ endpoint }),
           });
         }
@@ -303,36 +299,49 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     setLastTestStatus('Sending test alert to your device...');
 
     try {
-      if ('serviceWorker' in navigator && Notification.permission === 'granted') {
+      let currentEndpoint: string | undefined;
+      if ('serviceWorker' in navigator) {
         const reg = await navigator.serviceWorker.ready;
-        await (reg as any).showNotification('Noor · Desktop Wisdom Ready', {
-          body: 'Alhamdulillah! Notifications are active. Click any Noor alert to open straight into Quran, Stories, or Sunnah wisdom.',
-          icon: '/pwa-192x192.png',
-          badge: '/icon.svg',
-          vibrate: [200, 100, 200],
-          tag: 'noor-test-alert',
-          renotify: true,
-          data: { url: '/?tab=home' },
-        });
+        if ('pushManager' in reg) {
+          const sub = await reg.pushManager.getSubscription();
+          currentEndpoint = sub?.endpoint;
+        }
+        if (Notification.permission === 'granted') {
+          await (reg as any).showNotification('Noor · Desktop Wisdom Ready', {
+            body: 'Alhamdulillah! Notifications are active. Click any Noor alert to open straight into Quran, Stories, or Sunnah wisdom.',
+            icon: '/pwa-192x192.png',
+            badge: '/icon.svg',
+            vibrate: [200, 100, 200],
+            tag: 'noor-test-alert',
+            renotify: true,
+            data: { url: '/?tab=home' },
+          });
+        }
       }
 
-      const res = await fetch('/api/notifications/send-test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      const data = await res.json();
+      let serverSuccess = false;
+      if (currentEndpoint) {
+        const res = await fetch('/api/notifications/send-test', {
+          method: 'POST',
+          headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+          credentials: 'include',
+          body: JSON.stringify({ endpoint: currentEndpoint }),
+        });
+        const data = await res.json();
+        serverSuccess = Boolean(data.success);
+      }
 
       const msg =
         Notification.permission === 'granted'
           ? isWindows
             ? 'Test alert delivered to your Windows Notification Center (bottom-right taskbar).'
             : 'Test notification delivered to your device.'
-          : data.success
-          ? 'Test notification pushed to subscribed devices.'
+          : serverSuccess
+          ? 'Test notification pushed to this device.'
           : 'Please allow notifications in your browser first.';
 
       setLastTestStatus(msg);
-      return { success: Notification.permission === 'granted' || Boolean(data.success), message: msg };
+      return { success: Notification.permission === 'granted' || serverSuccess, message: msg };
     } catch (err) {
       console.error('[Notifications] Test failed:', err);
       const errMsg = 'Failed to dispatch test notification. Please verify browser permissions.';
@@ -354,16 +363,23 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         }
       }
 
-      const res = await fetch('/api/notifications/trigger-now', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: 'wisdomNudges' }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        const msg = `Sent "${data.title}" to ${data.count} subscribed device(s).`;
-        setLastTestStatus(msg);
-        return { success: true, message: msg };
+      if ('serviceWorker' in navigator) {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = 'pushManager' in reg ? await reg.pushManager.getSubscription() : null;
+        if (sub?.endpoint) {
+          const res = await fetch('/api/notifications/trigger-now', {
+            method: 'POST',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            credentials: 'include',
+            body: JSON.stringify({ category: 'wisdomNudges', endpoint: sub.endpoint }),
+          });
+          const data = await res.json();
+          if (data.success) {
+            const msg = `Sent "${data.title}" to your device.`;
+            setLastTestStatus(msg);
+            return { success: true, message: msg };
+          }
+        }
       }
 
       const fallbackMsg = 'Enable notifications first so Noor can deliver wisdom alerts to your Windows screen.';

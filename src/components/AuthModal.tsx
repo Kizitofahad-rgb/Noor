@@ -10,8 +10,6 @@ import {
   Loader2,
   Eye,
   EyeOff,
-  CheckCircle2,
-  Zap,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { CornerFlourishes } from './Ornamentation';
@@ -60,13 +58,13 @@ export function AuthModal() {
       return;
     }
 
-    if (!password || password.length < 6) {
-      setValidationError('Password must be at least 6 characters.');
+    if (!password || password.length < 8 || password.length > 128) {
+      setValidationError('Password must be between 8 and 128 characters.');
       return;
     }
 
-    if (mode === 'signup' && !displayName.trim()) {
-      setValidationError('Please enter your display name.');
+    if (mode === 'signup' && displayName.trim().length < 2) {
+      setValidationError('Please enter a display name (at least 2 characters).');
       return;
     }
 
@@ -76,24 +74,6 @@ export function AuthModal() {
         await signup(cleanEmail, password, displayName);
       } else {
         await login(cleanEmail, password);
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  const handleQuickDemoLogin = async () => {
-    setIsSubmitting(true);
-    setValidationError(null);
-    clearError();
-    setEmail('test@example.com');
-    setPassword('password123');
-
-    try {
-      const ok = await login('test@example.com', 'password123');
-      if (!ok) {
-        // If demo user wasn't registered yet, register it
-        await signup('test@example.com', 'password123', 'Noor Believer');
       }
     } finally {
       setIsSubmitting(false);
@@ -176,28 +156,6 @@ export function AuthModal() {
           </div>
         )}
 
-        {/* Quick 1-Click Demo Login */}
-        <div className="mb-4">
-          <button
-            type="button"
-            onClick={handleQuickDemoLogin}
-            disabled={isSubmitting}
-            className="w-full py-2.5 px-4 rounded-xl border border-accent-gold/35 bg-accent-gold/10 hover:bg-accent-gold/20 text-accent-gold font-ui text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-          >
-            <Zap className="w-4 h-4 text-accent-gold" />
-            <span>Quick Demo Sign In</span>
-          </button>
-        </div>
-
-        <div className="relative my-4 text-center">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-[var(--border-subtle)]" />
-          </div>
-          <span className="relative px-3 bg-bg-card font-ui text-xs text-text-muted">
-            or enter your credentials
-          </span>
-        </div>
-
         {/* Authentication Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           {mode === 'signup' && (
@@ -249,14 +207,15 @@ export function AuthModal() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 required
-                minLength={6}
+                minLength={8}
+                maxLength={128}
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value);
                   setValidationError(null);
                   clearError();
                 }}
-                placeholder="Minimum 6 characters"
+                placeholder="Minimum 8 characters"
                 className="w-full bg-bg-inset border border-[var(--border-subtle)] rounded-xl pl-4 pr-11 py-2.5 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent-gold"
               />
               <button

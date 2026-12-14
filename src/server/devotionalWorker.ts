@@ -1,6 +1,7 @@
 import {
   broadcastDevotionalReminder,
   getAllSubscriptions,
+  getSubscriptionByEndpoint,
   sendPushToSubscription,
   type PushPayload,
   type NotificationPreferences,
@@ -319,7 +320,8 @@ function logDispatch(category: string, title: string, count: number) {
  * Manually trigger an immediate reminder for testing or user request
  */
 export async function triggerImmediateReminder(
-  category: keyof NotificationPreferences = 'dailyAyah'
+  category: keyof NotificationPreferences = 'dailyAyah',
+  targetEndpoint?: string
 ): Promise<{ success: boolean; count: number; title: string; body: string }> {
   let payload: PushPayload;
 
@@ -375,6 +377,16 @@ export async function triggerImmediateReminder(
       category: 'daily',
       renotify: true,
     };
+  }
+
+  if (targetEndpoint) {
+    const sub = await getSubscriptionByEndpoint(targetEndpoint);
+    if (!sub) {
+      return { success: false, count: 0, title: payload.title, body: payload.body };
+    }
+    const ok = await sendPushToSubscription(sub, payload);
+    if (ok) logDispatch(category, payload.title, 1);
+    return { success: ok, count: ok ? 1 : 0, title: payload.title, body: payload.body };
   }
 
   const count = await broadcastDevotionalReminder(category, payload);

@@ -1,25 +1,53 @@
 import { GoogleGenAI } from '@google/genai';
 
 /**
- * Shared server-side Gemini client configured with required User-Agent headers.
+ * Shared module-scope server-side Gemini clients configured with required User-Agent headers.
  * Reads GEMINI_API_KEY exclusively from server environment variables.
  */
-export function getGeminiClient(): GoogleGenAI | null {
+let cachedApiKey = '';
+let sharedAiClient: GoogleGenAI | null = null;
+let sharedTtsClient: GoogleGenAI | null = null;
+
+function ensureClients() {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
-    return null;
+    cachedApiKey = '';
+    sharedAiClient = null;
+    sharedTtsClient = null;
+    return;
   }
 
-  return new GoogleGenAI({
-    apiKey,
-    apiVersion: 'v1beta',
-    httpOptions: {
-      apiVersion: 'v1beta',
-      headers: {
-        'User-Agent': 'aistudio-build',
+  if (apiKey !== cachedApiKey || !sharedAiClient || !sharedTtsClient) {
+    cachedApiKey = apiKey;
+    sharedAiClient = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
       },
-    },
-  });
+    });
+    // speechMetadata and speechConfig require v1beta (SDK 3.0+ defaults to v1).
+    sharedTtsClient = new GoogleGenAI({
+      apiKey,
+      apiVersion: 'v1beta',
+      httpOptions: {
+        headers: {
+          'User-Agent': 'aistudio-build',
+        },
+      },
+    });
+  }
+}
+
+export function getGeminiClient(): GoogleGenAI | null {
+  ensureClients();
+  return sharedAiClient;
+}
+
+export function getGeminiTtsClient(): GoogleGenAI | null {
+  ensureClients();
+  return sharedTtsClient;
 }
 
 /**

@@ -29,7 +29,7 @@ import { tajweedStyles } from '@/lib/tajweed';
 import { getVerseAudioUrl, getSurahAudioUrl } from '@/lib/recitationAudio';
 import { fetchSurahFromAlQuranCloud, type RemoteAyah } from '@/lib/quranApi';
 import { useNoor } from '@/context/NoorContext';
-import { useAuth } from '@/context/AuthContext';
+import { useAuth, getAuthHeaders } from '@/context/AuthContext';
 import { useOfflineStatus } from '@/hooks/useOfflineStatus';
 import type { ActiveAudioState } from './AudioPlayerBar';
 import { CornerFlourishes } from './Ornamentation';
@@ -110,7 +110,11 @@ export function SurahDeepDiveModal({
     );
     if (existing) {
       try {
-        await fetch(`/api/progress/${existing.id}`, { method: 'DELETE' });
+        await fetch(`/api/progress/${encodeURIComponent(existing.id)}`, {
+          method: 'DELETE',
+          headers: getAuthHeaders(),
+          credentials: 'include',
+        });
         await refreshProgress();
       } catch (e) {
         console.error('Failed to toggle verse progress:', e);
