@@ -52,6 +52,7 @@ export interface ProphetStory {
     context: string;
   }[];
   teachingsAndLessons: string[];
+  classicalSources?: string[];
   audioNarration: {
     duration: string;
     durationSeconds: number;
@@ -198,10 +199,10 @@ export const prophetStories: ProphetStory[] = [
     "name": "Prophet Idris",
     "arabicName": "إِدْرِيس",
     "honorific": "عليه السلام",
-    "titleBadge": "The Raised to High Station & Master of Pen",
-    "meaning": "The Instructor / The Diligent Student of Sacred Wisdom (from Darasa)",
+    "titleBadge": "As-Siddiq (Man of Truth), Master of the Pen & Raised to High Station",
+    "meaning": "The Instructor / The Diligent Student of Sacred Scripture (from Darasa)",
     "biblicalEquivalent": "Enoch",
-    "eraAndLocation": "Pre-Deluge Mesopotamia & Babylonia",
+    "eraAndLocation": "Early Post-Adamite Era · Babylon & Nile Civilization",
     "predecessor": {
       "id": "adam",
       "name": "Prophet Adam"
@@ -215,16 +216,21 @@ export const prophetStories: ProphetStory[] = [
       "gradientFrom": "#153123",
       "gradientTo": "#0B1A13",
       "calligraphySnippet": "وَرَفَعْنَاهُ مَكَانًا عَلِيًّا",
-      "subtitle": "The First to Write with the Pen, Stitch Cloth, and Walk in Sublimity"
+      "subtitle": "The First to Write with the Pen, Measure the Stars, and Ascend to the Fourth Heaven"
     },
-    "whoIsIntro": "Prophet Idris (Enoch) holds a distinguished place in early prophetic chronology. Praised in the Quran as a man of steadfast truth and patience, Islamic tradition records that he was the first to write with the reed pen, pioneer astronomy, and master tailoring garments of dignity.",
+    "whoIsIntro": "Prophet Idris (peace be upon him)—known in early traditions as Enoch—is one of the earliest prophets in human history after Adam and Seth. Mentioned twice by name in the Noble Quran for unwavering truthfulness (Siddiq) and steadfast patience (Sabr), classical Islamic historians including Ibn Kathir record that he was the first human to write with a reed pen, stitch tailored garments, and study astronomy and arithmetic as signs of Allah's order.",
+    "classicalSources": [
+      "Noble Qur'an (Surah Maryam 19:56–57; Surah Al-Anbiya 21:85–86)",
+      "Ibn Kathir — Qisas al-Anbiya (Stories of the Prophets) & Tafsir Ibn Kathir",
+      "Sahih al-Bukhari (#349, #3342) & Sahih Muslim (#162) — Al-Isra wal-Mi'raj"
+    ],
     "quranEvidence": [
       {
         "surahNumber": 19,
         "verseNumber": 56,
         "surahName": "Maryam",
         "arabic": "وَاذْكُرْ فِي الْكِتَابِ إِدْرِيسَ ۚ إِنَّهُ كَانَ صِدِّيقًا نَّبِيًّا",
-        "transliteration": "Wadhkur fil-kitabi idrees, innahu kana siddeeqan nabiyya",
+        "transliteration": "Wadhkur fil-kitabi Idrees, innahu kana siddeeqan nabiyya",
         "translation": "And mention in the Book, Idris. Indeed, he was a man of truth and a prophet.",
         "citation": "Quran 19:56"
       },
@@ -236,65 +242,101 @@ export const prophetStories: ProphetStory[] = [
         "transliteration": "Wa-rafa'nahu makanan 'aliyya",
         "translation": "And We raised him to a high station.",
         "citation": "Quran 19:57"
+      },
+      {
+        "surahNumber": 21,
+        "verseNumber": 85,
+        "surahName": "Al-Anbiya",
+        "arabic": "وَإِسْمَاعِيلَ وَإِدْرِيسَ وَذَا الْكِفْلِ ۖ كُلٌّ مِّنَ الصَّابِرِينَ",
+        "transliteration": "Wa-Isma'eela wa-Idreesa wa-Dhal-Kifl, kullun minas-sabireen",
+        "translation": "And [mention] Ismail and Idris and Dhul-Kifl; all were of the patient.",
+        "citation": "Quran 21:85"
       }
     ],
     "narrativeSections": [
       {
         "id": "idris-pioneer",
-        "title": "Wisdom, Inventions, and Sacred Instruction",
+        "title": "The Dawn of Literacy, Astronomy, and Humble Craft",
         "timestamp": "0:00",
         "timestampSeconds": 0,
         "content": [
-          "Idris lived in the centuries following Adam, witnessing humanity beginning to deviate into moral apathy. Allah granted him remarkable wisdom and intellect, inspiring him to teach his people mathematics, calendar cycles, and the observation of the celestial heavens.",
-          "Tradition records that he was the very first person to record knowledge using a pen and the first to sew linen into tailored garments, replacing animal skins with civilized modesty."
-        ]
+          "Born generations after Prophet Adam as early settlements grew across Mesopotamia, Idris witnessed communities drifting from the pure covenant of monotheism toward carelessness and excess. Known for constant study of the scrolls revealed to Adam and Seth—earning the name Idris from the root darasa (to study diligently)—he dedicated his days to worship and teaching.",
+          "Classical historians including Ibn Kathir record that Allah inspired Idris as the first person to write with the reed pen, calculate weights, numbers, and lunar-solar cycles, and stitch woven linen garments in place of rough animal hides. He reminded his followers that every useful craft and science is a trust from the Creator."
+        ],
+        "scholarlyNote": "Reported by Ibn Kathir in Qisas al-Anbiya and Al-Bidayah wan-Nihayah, emphasizing that useful arts and literacy originated with prophetic guidance."
+      },
+      {
+        "id": "idris-steadfastness",
+        "title": "Calling Humanity with Truth and Unyielding Patience",
+        "timestamp": "2:20",
+        "timestampSeconds": 140,
+        "content": [
+          "The Quran pairs Prophet Idris with the highest praise: 'Siddiqan Nabiyya'—an embodiment of uncompromising truthfulness—and counts him in Surah Al-Anbiya among 'as-Sabireen' (those of steadfast patience) whom Allah entered into His encompassing mercy.",
+          "Whenever corruption spread among the descendants of Qabil, Idris called them back to upright worship, charity toward the needy, fasting on set days, and guarding the tongue. He taught that wisdom is proved not by clever speech alone, but by daily honesty when no human eye watches."
+        ],
+        "scholarlyNote": "Tafsir Ibn Kathir on Surah Maryam (19:56) & Surah Al-Anbiya (21:85–86)."
       },
       {
         "id": "idris-elevation",
-        "title": "Elevated to a Sublime Station",
-        "timestamp": "2:40",
-        "timestampSeconds": 160,
+        "title": "Raised to a High Station & The Fourth Heaven",
+        "timestamp": "4:45",
+        "timestampSeconds": 285,
         "content": [
-          "During the miraculous Night Journey (Al-Isra wal-Mi'raj), the Prophet Muhammad ﷺ was greeted by Prophet Idris on the fourth heaven. Idris welcomed him warmly: \"Welcome, righteous brother and righteous prophet!\"",
-          "Classical exegetes explain that Allah raised him physically and spiritually to lofty realms as a sign of divine honor for his unending devotion."
-        ]
+          "Allah declares in Surah Maryam (19:57): 'And We raised him to a high station.' Both in spiritual rank among the righteous and in literal elevation, his devotion set him apart.",
+          "Centuries later, during the miraculous Night Journey (Al-Isra wal-Mi'raj) authenticated in Sahih al-Bukhari and Sahih Muslim, the Prophet Muhammad ﷺ ascended with Angel Jibril to the fourth heaven, where Prophet Idris met him with warmth and brotherhood, greeting him: 'Welcome, O righteous brother and righteous prophet!'"
+        ],
+        "scholarlyNote": "Authenticated in Sahih al-Bukhari (#349, #3342) and Sahih Muslim (#162) via Malik ibn Sa'sa'ah and Anas ibn Malik."
       }
     ],
     "pullQuotes": [
       {
-        "quote": "Happy is he who looks at his own soul and whose deeds are acceptable to his Lord.",
-        "speaker": "Prophet Idris (as recorded in classical chronicles)",
-        "context": "Counsel to his disciples regarding self-accountability"
+        "quote": "Welcome, O righteous brother and righteous prophet!",
+        "speaker": "Prophet Idris (in the Fourth Heaven)",
+        "context": "Greeting the Prophet Muhammad ﷺ during Al-Isra wal-Mi'raj (Sahih al-Bukhari 3342)"
       }
     ],
     "teachingsAndLessons": [
-      "Pursuing science, literacy, and craft in the service of God is a prophetic virtue.",
-      "Siddiqiyyah (uncompromising commitment to truth) earns a soul elevated ranks in both worlds."
+      "Seeking sacred and beneficial knowledge—literacy, science, and honest craftsmanship—is a prophetic legacy.",
+      "Uncompromising truthfulness (Siddiqiyyah) and quiet patience (Sabr) elevate a believer in both worlds.",
+      "Every generation of prophets belongs to one loving brotherhood calling humanity to the same Creator."
     ],
     "audioNarration": {
-      "duration": "5:30",
-      "durationSeconds": 330,
+      "duration": "7:15",
+      "durationSeconds": 435,
       "tracks": [
         {
           "id": "idris-tr-1",
-          "title": "The Pen, The Stars, & Celestial Honor",
+          "title": "The Pen, The Stars & Calling Humanity",
           "narrator": "Ustadh Tariq Al-Banna",
-          "duration": "5:30",
-          "durationSeconds": 330
+          "duration": "3:45",
+          "durationSeconds": 225
+        },
+        {
+          "id": "idris-tr-2",
+          "title": "The High Station & The Fourth Heaven",
+          "narrator": "Ustadh Tariq Al-Banna",
+          "duration": "3:30",
+          "durationSeconds": 210
         }
       ],
       "tableOfContents": [
         {
           "sectionId": "idris-pioneer",
-          "title": "Wisdom & Inventions",
+          "title": "Literacy & Craft",
           "timestamp": "0:00",
           "timestampSeconds": 0
         },
         {
+          "sectionId": "idris-steadfastness",
+          "title": "Truth & Patience",
+          "timestamp": "2:20",
+          "timestampSeconds": 140
+        },
+        {
           "sectionId": "idris-elevation",
-          "title": "Elevated Station",
-          "timestamp": "2:40",
-          "timestampSeconds": 160
+          "title": "The High Station",
+          "timestamp": "4:45",
+          "timestampSeconds": 285
         }
       ]
     }
@@ -2044,6 +2086,11 @@ export const prophetStories: ProphetStory[] = [
       "subtitle": "The Dedicated Child, The Date Palm Tree, and The Mother of the Messiah"
     },
     "whoIsIntro": "Maryam bint 'Imran (peace be upon her) is the only woman mentioned by name in the Holy Quran, with an entire chapter (Surah Maryam) named in her honor. Dedicated before birth to the worship of God, she was raised under the spiritual guardianship of Prophet Zakariyya and praised by Allah as chosen above all women of the worlds.",
+    "classicalSources": [
+      "Noble Qur'an (Surah Ali 'Imran 3:35–47; Surah Maryam 19:16–34)",
+      "Tafsir Ibn Kathir (Ali 'Imran & Maryam)",
+      "Sahih al-Bukhari (#3432) — Four Greatest Women of the Worlds"
+    ],
     "quranEvidence": [
       {
         "surahNumber": 3,
@@ -2053,6 +2100,15 @@ export const prophetStories: ProphetStory[] = [
         "transliteration": "Wa-idh qalatil-mala'ikatu ya Maryamu innallahas-tafaki wa-tahharaki was-tafaki 'ala nisa'il-'alameen",
         "translation": "And remember when the angels said: \"O Maryam, indeed Allah has chosen you and purified you and chosen you above the women of the worlds.\"",
         "citation": "Quran 3:42"
+      },
+      {
+        "surahNumber": 19,
+        "verseNumber": 25,
+        "surahName": "Maryam",
+        "arabic": "وَهُزِّي إِلَيْكِ بِجِذْعِ النَّخْلَةِ تُسَاقِطْ عَلَيْكِ رُطَبًا جَنِيًّا",
+        "transliteration": "Wa-huzzee ilayki bi-jidh'in-nakhlati tusaqit 'alayki rutaban janiyya",
+        "translation": "And shake toward you the trunk of the palm tree; it will drop upon you ripe, fresh dates.",
+        "citation": "Quran 19:25"
       }
     ],
     "narrativeSections": [
@@ -2062,8 +2118,10 @@ export const prophetStories: ProphetStory[] = [
         "timestamp": "0:00",
         "timestampSeconds": 0,
         "content": [
-          "Before Maryam was born, her mother vowed to dedicate the child in her womb purely to the service of God's sanctuary. Zakariyya became her guardian, building a dedicated prayer chamber where miraculous fruits appeared out of season."
-        ]
+          "Before Maryam was born, her mother Hannah vowed to dedicate the child in her womb purely to the service of God's sanctuary. When she gave birth to a daughter, she named her Maryam and sought Allah's refuge for her and her offspring.",
+          "Prophet Zakariyya became her guardian, constructing a quiet prayer chamber (mihrab). Whenever he entered, he found fresh out-of-season fruits beside her—provided directly by Allah without measure."
+        ],
+        "scholarlyNote": "Surah Ali 'Imran (3:35–37) and Tafsir Ibn Kathir."
       },
       {
         "id": "maryam-palm",
@@ -2071,9 +2129,10 @@ export const prophetStories: ProphetStory[] = [
         "timestamp": "2:40",
         "timestampSeconds": 160,
         "content": [
-          "In her moments of physical exhaustion and labor pains beneath a date palm tree, she cried: \"Oh, I wish I had died before this and been in oblivion, forgotten!\"",
-          "A voice called from beneath her assuring her that her Lord had provided a stream at her feet, telling her to shake the trunk of the palm tree to drop fresh ripe dates, proving that divine support accompanies every faithful struggle."
-        ]
+          "Withdrawing to a secluded place east of Jerusalem, the Angel Jibril appeared to her with the astonishing glad tidings of a pure son created by Allah's word 'Be'. In her moments of solitary labor pains beneath a dry date palm tree, she cried: \"Oh, I wish I had died before this and been in oblivion, forgotten!\"",
+          "A comforting voice called from beneath her assuring her that her Lord had placed a clear stream at her feet, commanding her to shake the trunk of the palm tree to drop fresh ripe dates—teaching humanity that divine mercy rewards humble effort."
+        ],
+        "scholarlyNote": "Surah Maryam (19:16–26) and Sahih al-Bukhari (#3432)."
       }
     ],
     "pullQuotes": [
@@ -2131,7 +2190,11 @@ export const prophetStories: ProphetStory[] = [
       "calligraphySnippet": "وَلَقَدْ آتَيْنَا لُقْمَانَ الْحِكْمَةَ أَنِ اشْكُرْ لِلَّهِ",
       "subtitle": "The Mustard Seed, Humility in Demeanor, and Timeless Advice to a Beloved Son"
     },
-    "whoIsIntro": "Luqman was an extraordinarily wise sage honored in Surah Luqman (Chapter 31). Classical scholars note he was an enslaved shepherd from Nubia or Abyssinia whom Allah elevated with supreme wisdom (Hikmah). His intimate paternal advice to his son provides a comprehensive framework for ethical living.",
+    "whoIsIntro": "Luqman was an extraordinarily wise sage honored in Surah Luqman (Chapter 31). Classical scholars including Ibn Kathir note he was an enslaved shepherd of deep spiritual insight whom Allah elevated with supreme wisdom (Hikmah). His intimate paternal advice to his son provides a complete framework for faith, gratitude, and ethical living.",
+    "classicalSources": [
+      "Noble Qur'an (Surah Luqman 31:12–19)",
+      "Tafsir Ibn Kathir (Surah Luqman)"
+    ],
     "quranEvidence": [
       {
         "surahNumber": 31,
@@ -2141,18 +2204,39 @@ export const prophetStories: ProphetStory[] = [
         "transliteration": "Wa-laqad atayna Luqmanal-hikmata anishkur lillah, wa-man yashkur fa-innama yashkuru li-nafsih",
         "translation": "And We had certainly given Luqman wisdom, [saying]: \"Be grateful to Allah.\" And whoever is grateful is grateful for his own soul.",
         "citation": "Quran 31:12"
+      },
+      {
+        "surahNumber": 31,
+        "verseNumber": 16,
+        "surahName": "Luqman",
+        "arabic": "يَا بُنَيَّ إِنَّهَا إِن تَكُ مِثْقَالَ حَبَّةٍ مِّنْ خَرْدَلٍ فَتَكُن فِي صَخْرَةٍ أَوْ فِي السَّمَاوَاتِ أَوْ فِي الْأَرْضِ يَأْتِ بِهَا اللَّهُ",
+        "transliteration": "Ya bunayya innaha in taku mithqala habbatin min khardalin fatakun fee sakhratin aw fis-samawati aw fil-ardi ya'ti bihallah",
+        "translation": "O my son, indeed if a wrong should be the weight of a mustard seed and should be within a rock or in the heavens or in the earth, Allah will bring it forth.",
+        "citation": "Quran 31:16"
       }
     ],
     "narrativeSections": [
       {
-        "id": "luqman-counsel",
-        "title": "The Mustard Seed and The Etiquette of Walking",
+        "id": "luqman-gratitude",
+        "title": "The Foundation of Pure Monotheism and Filial Honor",
         "timestamp": "0:00",
         "timestampSeconds": 0,
         "content": [
-          "Luqman taught his son that even a deed the size of a mustard seed—hidden inside a rock, or in the heavens, or deep within the earth—will be brought forth by Allah.",
-          "He advised him to establish regular prayer, enjoin good, bear with patience whatever befalls him, and walk upon the earth with gentle humility rather than arrogant struts."
-        ]
+          "Allah began Luqman's wisdom with gratitude: whoever gives sincere thanks benefits his own soul, while Allah remains Rich and Praiseworthy beyond all need.",
+          "Calling tenderly to his son ('Ya bunayya'), Luqman grounded every ethical principle in pure monotheism—avoiding shirk as the gravest injustice—and honoring one's parents with gentle kindness even when disagreements arise."
+        ],
+        "scholarlyNote": "Surah Luqman (31:12–15) and Tafsir Ibn Kathir."
+      },
+      {
+        "id": "luqman-counsel",
+        "title": "The Mustard Seed and The Etiquette of Walking Softly",
+        "timestamp": "2:30",
+        "timestampSeconds": 150,
+        "content": [
+          "Luqman taught his son that even a deed the weight of a mustard seed—hidden inside solid rock, high in the heavens, or buried deep in the earth—will be brought forth by Allah, the Subtle and All-Aware.",
+          "He advised him to establish daily prayer, enjoin what is right, bear hardship with patient dignity, lower his voice, and walk gently upon the earth rather than strutting in pride."
+        ],
+        "scholarlyNote": "Surah Luqman (31:16–19)."
       }
     ],
     "pullQuotes": [
@@ -2163,27 +2247,33 @@ export const prophetStories: ProphetStory[] = [
       }
     ],
     "teachingsAndLessons": [
-      "Wisdom begins with sincere gratitude to God and treating people with gentle humility.",
+      "Wisdom begins with sincere gratitude to God and treating parents and neighbors with gentle humility.",
       "Small acts of kindness or cruelty carry eternal weight in the divine scale."
     ],
     "audioNarration": {
-      "duration": "4:45",
-      "durationSeconds": 285,
+      "duration": "5:10",
+      "durationSeconds": 310,
       "tracks": [
         {
           "id": "luqman-tr-1",
           "title": "The Counsel of Wisdom & The Mustard Seed",
           "narrator": "Shaykh Hisham Al-Khatib",
-          "duration": "4:45",
-          "durationSeconds": 285
+          "duration": "5:10",
+          "durationSeconds": 310
         }
       ],
       "tableOfContents": [
         {
-          "sectionId": "luqman-counsel",
-          "title": "The Paternal Counsel",
+          "sectionId": "luqman-gratitude",
+          "title": "Gratitude & Faith",
           "timestamp": "0:00",
           "timestampSeconds": 0
+        },
+        {
+          "sectionId": "luqman-counsel",
+          "title": "The Mustard Seed",
+          "timestamp": "2:30",
+          "timestampSeconds": 150
         }
       ]
     }
@@ -2204,7 +2294,12 @@ export const prophetStories: ProphetStory[] = [
       "calligraphySnippet": "إِنَّهُمْ فِتْيَةٌ آمَنُوا بِرَبِّهِمْ وَزِدْنَاهُمْ هُدًى",
       "subtitle": "Youth of Uncompromising Faith, The Mountain Sanctuary, and The Faithful Dog at the Threshold"
     },
-    "whoIsIntro": "The story of Ashab al-Kahf (The Companions of the Cave) is the centerpiece of Surah Al-Kahf, recited every Friday by Muslims worldwide. A group of aristocratic youths refused to worship Roman emperor idols, fleeing into a mountain cave where Allah caused them to sleep peacefully for 309 years as a sign of resurrection.",
+    "whoIsIntro": "The story of Ashab al-Kahf (The Companions of the Cave) is the centerpiece of Surah Al-Kahf, recited every Friday by Muslims worldwide. A group of courageous youths refused to worship royal idols, fleeing into a mountain cave where Allah preserved them in peaceful slumber for 309 lunar years as a living sign of resurrection.",
+    "classicalSources": [
+      "Noble Qur'an (Surah Al-Kahf 18:9–26)",
+      "Tafsir Ibn Kathir (Surah Al-Kahf)",
+      "Sahih Muslim (#809) — Virtue of Reciting Surah Al-Kahf"
+    ],
     "quranEvidence": [
       {
         "surahNumber": 18,
@@ -2214,18 +2309,39 @@ export const prophetStories: ProphetStory[] = [
         "transliteration": "Nahnu naqussu 'alayka naba'ahum bil-haqq, innahum fityatun amanū bi-rabbihim wa-zidnahum huda",
         "translation": "It is We who relate to you their story in truth. Indeed, they were youths who believed in their Lord, and We increased them in guidance.",
         "citation": "Quran 18:13"
+      },
+      {
+        "surahNumber": 18,
+        "verseNumber": 10,
+        "surahName": "Al-Kahf",
+        "arabic": "رَبَّنَا آتِنَا مِن لَّدُنكَ رَحْمَةً وَهَيِّئْ لَنَا مِنْ أَمْرِنَا رَشَدًا",
+        "transliteration": "Rabbana atina min ladunka rahmatan wa-hayyi' lana min amrina rashada",
+        "translation": "Our Lord, grant us from Yourself mercy and prepare for us from our affair right guidance.",
+        "citation": "Quran 18:10"
       }
     ],
     "narrativeSections": [
       {
-        "id": "kahf-sleep",
-        "title": "The Mountain Haven and The Miraculous Century Slumber",
+        "id": "kahf-stand",
+        "title": "Youths Who Chose Conscience Over a Kingdom",
         "timestamp": "0:00",
         "timestampSeconds": 0,
         "content": [
-          "Standing against imperial pressure, these young men affirmed: \"Our Lord is the Lord of the heavens and the earth; never will we invoke besides Him any deity.\"",
-          "Taking refuge in a spacious cave, their faithful dog stretched its paws at the threshold. Allah caused the sun to veer away from their cave at dawn and dusk, turning them from right to left in slumber for 309 lunar years until awakening in an era of faith."
-        ]
+          "Living in a city ruled by a tyrannical monarch who demanded idol worship, these upright youths stood together in quiet resolve and declared: \"Our Lord is the Lord of the heavens and the earth; never will we invoke besides Him any deity.\"",
+          "Leaving wealth and status behind to protect their faith, they prayed upon entering a secluded cavern: \"Our Lord, grant us from Yourself mercy and prepare for us from our affair right guidance.\""
+        ],
+        "scholarlyNote": "Surah Al-Kahf (18:10–16) and Tafsir Ibn Kathir."
+      },
+      {
+        "id": "kahf-sleep",
+        "title": "The Mountain Haven and The Three-Century Slumber",
+        "timestamp": "2:40",
+        "timestampSeconds": 160,
+        "content": [
+          "Taking shelter in the spacious cave while their loyal dog stretched its paws at the threshold, Allah veiled their ears in serene sleep. At sunrise the sun inclined gently right of their cave, and at sunset it passed to the left, while divine care turned their bodies gently for 309 lunar years.",
+          "When Allah awakened them, they thought they had slept only a day or part of a day. Sending one companion to town for pure food with ancient silver coins, the whole city discovered the miracle—proving to an entire era that Allah's promise of resurrection is absolute truth."
+        ],
+        "scholarlyNote": "Surah Al-Kahf (18:17–25) and Sahih Muslim (#809)."
       }
     ],
     "pullQuotes": [
@@ -2240,23 +2356,29 @@ export const prophetStories: ProphetStory[] = [
       "Physical death and resurrection are effortless for the Lord of the universe."
     ],
     "audioNarration": {
-      "duration": "5:15",
-      "durationSeconds": 315,
+      "duration": "5:45",
+      "durationSeconds": 345,
       "tracks": [
         {
           "id": "kahf-tr-1",
           "title": "The Cave Sanctuary & The Three Centuries",
           "narrator": "Ustadh Tariq Al-Banna",
-          "duration": "5:15",
-          "durationSeconds": 315
+          "duration": "5:45",
+          "durationSeconds": 345
         }
       ],
       "tableOfContents": [
         {
-          "sectionId": "kahf-sleep",
-          "title": "The Cave Sanctuary",
+          "sectionId": "kahf-stand",
+          "title": "Courage of Youth",
           "timestamp": "0:00",
           "timestampSeconds": 0
+        },
+        {
+          "sectionId": "kahf-sleep",
+          "title": "The Three Centuries",
+          "timestamp": "2:40",
+          "timestampSeconds": 160
         }
       ]
     }

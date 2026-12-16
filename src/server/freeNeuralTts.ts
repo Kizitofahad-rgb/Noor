@@ -18,40 +18,51 @@ export interface FreeVoicePersonaConfig {
   basePitchHz: number;
 }
 
+// Upgraded to Microsoft's flagship Multilingual Neural HD voices for organic human warmth
 const FREE_PERSONA_MAP: Record<string, FreeVoicePersonaConfig> = {
   chronicler: {
-    voice: 'en-US-ChristopherNeural',
-    fallbackVoice: 'en-GB-RyanNeural',
-    companionVoice: 'en-GB-SoniaNeural',
-    companionFallback: 'en-US-AvaMultilingualNeural',
-    baseRate: 0.93,
-    basePitchHz: -3,
+    voice: 'en-US-AndrewMultilingualNeural',
+    fallbackVoice: 'en-US-ChristopherNeural',
+    companionVoice: 'en-US-AvaMultilingualNeural',
+    companionFallback: 'en-GB-SoniaNeural',
+    baseRate: 0.94,
+    basePitchHz: -2,
   },
   traveler: {
     voice: 'en-GB-RyanNeural',
-    fallbackVoice: 'en-US-GuyNeural',
-    companionVoice: 'en-US-AvaMultilingualNeural',
-    companionFallback: 'en-GB-SoniaNeural',
+    fallbackVoice: 'en-US-AndrewMultilingualNeural',
+    companionVoice: 'en-GB-SoniaNeural',
+    companionFallback: 'en-US-AvaMultilingualNeural',
     baseRate: 0.97,
     basePitchHz: -1,
   },
   sage: {
     voice: 'en-US-BrianMultilingualNeural',
-    fallbackVoice: 'en-US-ChristopherNeural',
-    companionVoice: 'en-GB-SoniaNeural',
-    companionFallback: 'en-US-AvaMultilingualNeural',
-    baseRate: 0.89,
-    basePitchHz: -4,
+    fallbackVoice: 'en-US-AndrewMultilingualNeural',
+    companionVoice: 'en-US-AvaMultilingualNeural',
+    companionFallback: 'en-GB-SoniaNeural',
+    baseRate: 0.91,
+    basePitchHz: -3,
   },
 };
 
 export function sanitizeTextForNeuralSpeech(raw: string): string {
   return raw
+    .replace(/ﷺ/g, ' peace and blessings be upon him ')
+    .replace(/عليه السلام/g, ' peace be upon him ')
+    .replace(/عليها السلام/g, ' peace be upon her ')
+    .replace(/عليهم السلام/g, ' peace be upon them ')
+    .replace(/رحمه الله/g, ' may Allah have mercy on him ')
     .replace(/<breath>/gi, ' ... ')
+    .replace(/<gasp>/gi, ' ... ')
+    .replace(/<sigh>/gi, ' ... ')
     .replace(/\|([^|]+)\|/g, ' $1, ')
     .replace(/&/g, ' and ')
     .replace(/[<>]/g, ' ')
     .replace(/—/g, ', ... ')
+    .replace(/\bIdris\b/g, 'Idrees')
+    .replace(/\bShu'ayb\b/g, 'Shu-ayb')
+    .replace(/\bAl-Isra wal-Mi'raj\b/g, 'Al-Israa wal Mi-raaj')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -68,11 +79,11 @@ function escapeSsmlText(text: string): string {
 function getMoodAdjustments(storyStyle: string): { rateMult: number; pitchOffsetHz: number } {
   switch (storyStyle) {
     case 'bedtime':
-      return { rateMult: 0.9, pitchOffsetHz: -3 };
+      return { rateMult: 0.91, pitchOffsetHz: -3 };
     case 'reflective':
       return { rateMult: 0.94, pitchOffsetHz: -2 };
     case 'family':
-      return { rateMult: 1.02, pitchOffsetHz: 1 };
+      return { rateMult: 1.01, pitchOffsetHz: 1 };
     case 'chronicle':
     default:
       return { rateMult: 0.98, pitchOffsetHz: 0 };
@@ -82,13 +93,13 @@ function getMoodAdjustments(storyStyle: string): { rateMult: number; pitchOffset
 function getEmotionAdjustments(emotion?: StoryBeatEmotion): { rateMult: number; pitchOffsetHz: number } {
   switch (emotion) {
     case 'dramatic':
-      return { rateMult: 1.03, pitchOffsetHz: 1 };
+      return { rateMult: 1.02, pitchOffsetHz: 1 };
     case 'awe':
       return { rateMult: 0.93, pitchOffsetHz: -3 };
     case 'tender':
       return { rateMult: 0.94, pitchOffsetHz: 1 };
     case 'calm':
-      return { rateMult: 0.91, pitchOffsetHz: -4 };
+      return { rateMult: 0.92, pitchOffsetHz: -3 };
     case 'reflective':
     default:
       return { rateMult: 0.97, pitchOffsetHz: -1 };
@@ -96,7 +107,11 @@ function getEmotionAdjustments(emotion?: StoryBeatEmotion): { rateMult: number; 
 }
 
 export function buildEstimatedWordTimings(text: string, totalDurationSec: number): WordTiming[] {
-  const words = sanitizeTextForNeuralSpeech(text)
+  const words = text
+    .replace(/<breath>/gi, ' ')
+    .replace(/\|([^|]+)\|/g, '($1)')
+    .replace(/\s+/g, ' ')
+    .trim()
     .split(/\s+/)
     .filter((w) => w.length > 0);
   if (words.length === 0) return [];
@@ -121,18 +136,18 @@ export function buildEstimatedWordTimings(text: string, totalDurationSec: number
 
 async function synthesizeClipWithVoice(
   voiceName: string,
-  text: string,
+  rawDisplayText: string,
   rate: number,
   pitchHz: number
 ): Promise<{ buffer: Buffer; wordTimings: WordTiming[]; durationSec: number }> {
-  const cleanText = sanitizeTextForNeuralSpeech(text);
+  const cleanText = sanitizeTextForNeuralSpeech(rawDisplayText);
   if (!cleanText) {
     return { buffer: Buffer.alloc(0), wordTimings: [], durationSec: 0 };
   }
 
   const tts = new MsEdgeTTS({
-    connectionTimeoutMs: 12000,
-    synthesisTimeoutMs: 45000,
+    connectionTimeoutMs: 10000,
+    synthesisTimeoutMs: 30000,
   });
 
   try {
@@ -141,7 +156,7 @@ async function synthesizeClipWithVoice(
       sentenceBoundaryEnabled: false,
     });
 
-    const clampedRate = Math.max(0.7, Math.min(1.35, Number(rate.toFixed(2))));
+    const clampedRate = Math.max(0.75, Math.min(1.3, Number(rate.toFixed(2))));
     const pitchStr = `${pitchHz >= 0 ? '+' : ''}${Math.round(pitchHz)}Hz`;
 
     const { audioStream, metadataStream } = tts.toStream(escapeSsmlText(cleanText), {
@@ -186,7 +201,6 @@ async function synthesizeClipWithVoice(
     }
 
     const buffer = Buffer.concat(chunks);
-    // Estimate exact duration from 96kbps MP3 bitrate (12,000 bytes/sec) or last word timing
     const bitrateDuration = buffer.length / 12000;
     const lastWordEnd = wordTimings.length > 0 ? wordTimings[wordTimings.length - 1].endSec : 0;
     const durationSec = Number(Math.max(bitrateDuration, lastWordEnd, 0.8).toFixed(2));
@@ -194,7 +208,7 @@ async function synthesizeClipWithVoice(
     return {
       buffer,
       wordTimings:
-        wordTimings.length > 0 ? wordTimings : buildEstimatedWordTimings(cleanText, durationSec),
+        wordTimings.length > 0 ? wordTimings : buildEstimatedWordTimings(rawDisplayText, durationSec),
       durationSec,
     };
   } finally {

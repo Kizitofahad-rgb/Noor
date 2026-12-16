@@ -102,6 +102,9 @@ interface QaTurn {
   format?: string;
 }
 
+const SILENT_WAV_DATA_URI =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 function base64ToBlob(base64: string, mimeType = 'audio/mpeg'): Blob {
   const byteChars = atob(base64);
   const byteNumbers = new Array(byteChars.length);
@@ -111,9 +114,100 @@ function base64ToBlob(base64: string, mimeType = 'audio/mpeg'): Blob {
   return new Blob([new Uint8Array(byteNumbers)], { type: mimeType });
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function mergeWavBlobs(blobs: Blob[]): Promise<Blob | null> {
+  if (blobs.length === 0) return null;
+  if (blobs.length === 1) return blobs[0];
+
+  try {
+    const buffers = await Promise.all(blobs.map((b) => b.arrayBuffer()));
+    let fmtHeader: Uint8Array | null = null;
+    const pcmChunks: Uint8Array[] = [];
+    let totalDataLen = 0;
+
+    for (const buf of buffers) {
+      if (buf.byteLength < 44) return null;
+      const view = new DataView(buf);
+      const bytes = new Uint8Array(buf);
+      const riff = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]);
+      const wave = String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]);
+      if (riff !== 'RIFF' || wave !== 'WAVE') return null;
+
+      let offset = 12;
+      let chunkFmt: Uint8Array | null = null;
+      let chunkData: Uint8Array | null = null;
+
+      while (offset + 8 <= buf.byteLength) {
+        const id = String.fromCharCode(
+          bytes[offset],
+          bytes[offset + 1],
+          bytes[offset + 2],
+          bytes[offset + 3]
+        );
+        const size = view.getUint32(offset + 4, true);
+        const payloadStart = offset + 8;
+        const payloadEnd = Math.min(buf.byteLength, payloadStart + size);
+
+        if (id === 'fmt ' && size >= 16) {
+          chunkFmt = bytes.slice(payloadStart, payloadStart + 16);
+        } else if (id === 'data') {
+          chunkData = bytes.slice(payloadStart, payloadEnd);
+        }
+        offset = payloadStart + size + (size % 2);
+      }
+
+      if (!chunkFmt || !chunkData) return null;
+      if (!fmtHeader) {
+        fmtHeader = chunkFmt;
+      } else {
+        // Ensure compatible sample rate / channels / bit depth
+        for (let i = 0; i < 16; i++) {
+          if (fmtHeader[i] !== chunkFmt[i]) return null;
+        }
+      }
+      pcmChunks.push(chunkData);
+      totalDataLen += chunkData.byteLength;
+    }
+
+    if (!fmtHeader || totalDataLen === 0) return null;
+    const out = new Uint8Array(44 + totalDataLen);
+    const outView = new DataView(out.buffer);
+    out.set([0x52, 0x49, 0x46, 0x46], 0); // "RIFF"
+    outView.setUint32(4, 36 + totalDataLen, true);
+    out.set([0x57, 0x41, 0x56, 0x45], 8); // "WAVE"
+    out.set([0x66, 0x6d, 0x74, 0x20], 12); // "fmt "
+    outView.setUint32(16, 16, true);
+    out.set(fmtHeader, 20);
+    out.set([0x64, 0x61, 0x74, 0x61], 36); // "data"
+    outView.setUint32(40, totalDataLen, true);
+
+    let writeOffset = 44;
+    for (const chunk of pcmChunks) {
+      out.set(chunk, writeOffset);
+      writeOffset += chunk.byteLength;
+    }
+    return new Blob([out], { type: 'audio/wav' });
+  } catch {
+    return null;
+  }
+}
+
 function cleanDisplayScriptText(raw: string): string {
   return raw
-    .replace(/<breath>/gi, ' ')
+    .replace(/<(?:breath|sigh|gasp|chuckle|pause)>/gi, ' ')
     .replace(/\|([^|]+)\|/g, '($1)')
     .replace(/\s+/g, ' ')
     .trim();
@@ -249,6 +343,7 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
   const [autoFollowTranscript, setAutoFollowTranscript] = useState<boolean>(true);
   const [savedBeatKey, setSavedBeatKey] = useState<string | null>(null);
   const [hasLoadedAudioForScene, setHasLoadedAudioForScene] = useState(false);
+  const [isDownloadingAudio, setIsDownloadingAudio] = useState(false);
 
   // Fallback SpeechSynthesis tracking
   const [currentFallbackSentence, setCurrentFallbackSentence] = useState<string>('');
@@ -466,6 +561,21 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
     return humanAudioRef.current;
   }, []);
 
+  // Synchronously prime HTMLAudioElement inside user gestures so Chrome/Safari keep autoplay permission across async fetches
+  const unlockAudioElementForGesture = useCallback((el: HTMLAudioElement) => {
+    try {
+      el.pause();
+      el.src = SILENT_WAV_DATA_URI;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          el.pause();
+          el.currentTime = 0;
+        }).catch(() => {});
+      }
+    } catch {}
+  }, []);
+
   // 1. Fetch or construct dramatized multi-beat script
   const fetchSceneScript = async (sceneIdx: number, silent = false): Promise<DramatizedPayload> => {
     const sc = scenes[sceneIdx];
@@ -478,24 +588,28 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
     }
 
     try {
-      const res = await fetch('/api/stories/dramatize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          storyName: story.name,
-          honorific: story.honorific,
-          meaning: story.meaning,
-          sceneTitle: sc.title,
-          rawText: sc.rawText,
-          storyStyle,
-          mode: castFormat,
-          quranEvidence: story.quranEvidence.slice(0, 2).map((q) => ({
-            citation: q.citation,
-            translation: q.translation,
-          })),
-          teachingsAndLessons: story.teachingsAndLessons.slice(0, 3),
-        }),
-      });
+      const res = await fetchWithTimeout(
+        '/api/stories/dramatize',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            storyName: story.name,
+            honorific: story.honorific,
+            meaning: story.meaning,
+            sceneTitle: sc.title,
+            rawText: sc.rawText,
+            storyStyle,
+            mode: castFormat,
+            quranEvidence: story.quranEvidence.slice(0, 2).map((q) => ({
+              citation: q.citation,
+              translation: q.translation,
+            })),
+            teachingsAndLessons: story.teachingsAndLessons.slice(0, 3),
+          }),
+        },
+        8500
+      );
       if (res.ok) {
         const data = await res.json();
         if (data.success && data.spokenText) {
@@ -510,7 +624,7 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
         }
       }
     } catch {
-      // Fall back locally if network fails
+      // Fall back locally if network fails or times out
     }
 
     const fallback = buildFallbackBeats(sc.rawText, story.name, sc.title, storyStyle, castFormat);
@@ -518,7 +632,7 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
     return fallback;
   };
 
-  // 2. Synthesize or retrieve cached single beat audio + exact word timings (<700ms!)
+  // 2. Synthesize or retrieve cached single beat audio + exact word timings
   const fetchBeatAudio = async (
     sceneIdx: number,
     beatIdx: number,
@@ -532,17 +646,21 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
     if (inFlight) return inFlight;
 
     const task = (async () => {
-      const res = await fetch('/api/stories/narrate-beat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: beat.text,
-          speaker: beat.speaker,
-          emotion: beat.emotion || 'reflective',
-          persona: narratorPersona,
-          storyStyle,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        '/api/stories/narrate-beat',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: beat.text,
+            speaker: beat.speaker,
+            emotion: beat.emotion || 'reflective',
+            persona: narratorPersona,
+            storyStyle,
+          }),
+        },
+        18500
+      );
       const data = await res.json();
       if (!res.ok || !data.success || !data.audioBase64) {
         throw new Error(data.error || 'Neural voice beat unavailable');
@@ -713,6 +831,11 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
       }
     };
 
+    audio.onerror = () => {
+      if (runId !== playbackRunIdRef.current) return;
+      startLocalFallbackSpeech(sceneIdx, 'Switched to offline device voice for uninterrupted playback.');
+    };
+
     audio.src = beatAudio.url;
     audio.playbackRate = playbackRate;
 
@@ -723,8 +846,12 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
         if (beatGapTimerRef.current) clearTimeout(beatGapTimerRef.current);
         beatGapTimerRef.current = setTimeout(() => {
           if (runId !== playbackRunIdRef.current) return;
-          playBeatAt(sceneIdx, beatIdx + 1, beats, runId, 0).catch(() => {
-            if (runId === playbackRunIdRef.current) {
+          playBeatAt(sceneIdx, beatIdx + 1, beats, runId, 0).catch((err) => {
+            if (runId !== playbackRunIdRef.current) return;
+            if (err?.name === 'NotAllowedError') {
+              handlePause();
+              setAudioNotice('Tap Play once more to continue voice narration in your browser.');
+            } else {
               startLocalFallbackSpeech(sceneIdx);
             }
           });
@@ -743,8 +870,13 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
     prefetchUpcomingBeats(sceneIdx, beatIdx, beats);
   };
 
-  // Core Human Storyteller Scene Player (starts Beat 0 in <700ms!)
-  const playHumanScene = async (sceneIdx: number, startBeatIdx = 0, offsetInBeatSec = 0) => {
+  // Core Human Storyteller Scene Player (starts Beat 0 smoothly!)
+  const playHumanScene = async (
+    sceneIdx: number,
+    startBeatIdx = 0,
+    offsetInBeatSec = 0,
+    fromUserGesture = false
+  ) => {
     const runId = ++playbackRunIdRef.current;
     if (beatGapTimerRef.current) {
       clearTimeout(beatGapTimerRef.current);
@@ -784,7 +916,11 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
       spatial3DSound.stop();
     }
 
-    ensureHumanAudioElement();
+    const humanAudio = ensureHumanAudioElement();
+    voiceStudio.resume();
+    if (fromUserGesture) {
+      unlockAudioElementForGesture(humanAudio);
+    }
 
     try {
       setIsSynthesizing(true);
@@ -794,10 +930,17 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
       setActiveSpokenScript(script);
       const beats = castFormat === 'dialogue' ? script.dialogueLines : script.soloBeats;
       await playBeatAt(sceneIdx, startBeatIdx, beats, runId, offsetInBeatSec);
-    } catch {
+    } catch (err: any) {
       if (runId !== playbackRunIdRef.current) return;
       setIsSynthesizing(false);
       setSynthesisStage('');
+      if (err?.name === 'NotAllowedError') {
+        setIsPlaying(false);
+        spatial3DSound.stop();
+        releaseWakeLock();
+        setAudioNotice('Tap Play once more to start voice narration.');
+        return;
+      }
       startLocalFallbackSpeech(sceneIdx);
     }
   };
@@ -945,17 +1088,34 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
       spatial3DSound.stop();
     };
 
+    const onError = () => {
+      const fallbackUrl = getSurahAudioUrl(primarySurahNumber, 'alafasy');
+      if (reciterId !== 'alafasy' && audio.src !== fallbackUrl) {
+        audio.src = fallbackUrl;
+        audio.load();
+        audio.play().catch(() => {
+          setIsPlaying(false);
+          setAudioNotice('Sacred recitation stream is temporarily unavailable. Please try again.');
+        });
+      } else {
+        setIsPlaying(false);
+        setAudioNotice('Sacred recitation stream is temporarily unavailable right now.');
+      }
+    };
+
     audio.addEventListener('loadedmetadata', onLoadedMetadata);
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('ended', onEnded);
+    audio.addEventListener('error', onError);
 
     return () => {
       audio.removeEventListener('loadedmetadata', onLoadedMetadata);
       audio.removeEventListener('timeupdate', onTimeUpdate);
       audio.removeEventListener('ended', onEnded);
+      audio.removeEventListener('error', onError);
       audio.pause();
     };
-  }, [quranAudioUrl, audioSource]);
+  }, [quranAudioUrl, audioSource, primarySurahNumber, reciterId]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -981,6 +1141,15 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
   // Reset cleanly when switching stories
   useEffect(() => {
     handlePause();
+    if (humanAudioRef.current) {
+      humanAudioRef.current.pause();
+      humanAudioRef.current.removeAttribute('src');
+      humanAudioRef.current.load();
+    }
+    if (replyAudioRef.current) {
+      replyAudioRef.current.pause();
+      setIsPlayingReplyAudio(false);
+    }
     setActiveSceneIndex(0);
     setActiveBeatIndex(0);
     setCurrentTime(0);
@@ -989,6 +1158,10 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
     setBeatTimingsMap({});
     setBeatDurationsMap({});
     setHasLoadedAudioForScene(false);
+    setUsingFallbackVoice(false);
+    setCurrentFallbackSentence('');
+    setFallbackCharIndex(0);
+    setIsAskingStoryteller(false);
     setQaHistory([]);
     setActiveReplyId(null);
     setAudioNotice(null);
@@ -1106,11 +1279,11 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
         spatial3DSound.setDucked(true);
       }
       humanAudioRef.current.playbackRate = playbackRate;
-      humanAudioRef.current.play().catch(() => playHumanScene(activeSceneIndex, activeBeatIndex, 0));
+      humanAudioRef.current.play().catch(() => playHumanScene(activeSceneIndex, activeBeatIndex, 0, true));
       return;
     }
 
-    playHumanScene(activeSceneIndex, 0, 0);
+    playHumanScene(activeSceneIndex, 0, 0, true);
   };
 
   const handlePause = () => {
@@ -1166,7 +1339,7 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
         humanAudioRef.current.currentTime = offsetInBeat;
         setBeatCurrentTime(offsetInBeat);
       } else if (isPlaying) {
-        playHumanScene(activeSceneIndex, targetBeat, offsetInBeat);
+        playHumanScene(activeSceneIndex, targetBeat, offsetInBeat, true);
       } else {
         setActiveBeatIndex(targetBeat);
         setBeatCurrentTime(offsetInBeat);
@@ -1196,7 +1369,7 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
         humanAudioRef.current.play().catch(() => {});
       }
     } else {
-      playHumanScene(activeSceneIndex, beatIdx, startSec);
+      playHumanScene(activeSceneIndex, beatIdx, startSec, true);
     }
   };
 
@@ -1210,7 +1383,7 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
     if (sc?.sectionId && onSectionClick) {
       onSectionClick(sc.sectionId);
     }
-    playHumanScene(idx, 0, 0);
+    playHumanScene(idx, 0, 0, true);
   };
 
   const handlePrevScene = () => {
@@ -1258,48 +1431,20 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
     }
   };
 
-  // Download complete narrated scene audio (concatenating cached beats or fetching full file)
+  // Download complete narrated scene audio (concatenating cached WAV/MP3 beats or fetching full file)
   const handleDownloadSceneAudio = async () => {
-    if (activeBeats.length === 0) return;
+    if (activeBeats.length === 0 || isDownloadingAudio) return;
+    setIsDownloadingAudio(true);
 
-    const allCached: CachedBeatAudio[] = [];
-    for (let i = 0; i < activeBeats.length; i++) {
-      const key = getBeatCacheKey(activeSceneIndex, i, activeBeats[i]);
-      const item = beatAudioCacheRef.current.get(key);
-      if (item) allCached.push(item);
-    }
-
-    if (allCached.length === activeBeats.length && allCached.every((c) => c.format.includes('mpeg'))) {
-      const mergedBlob = new Blob(allCached.map((c) => c.blob), { type: 'audio/mpeg' });
-      const dlUrl = URL.createObjectURL(mergedBlob);
-      const link = document.createElement('a');
-      link.href = dlUrl;
-      link.download = `${story.id}-${activeScene?.id || 'scene'}-${narratorPersona}.mp3`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
-      return;
-    }
-
-    // Fallback to full single-file synthesis for download
     try {
-      const res = await fetch('/api/stories/narrate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: activeSpokenScript?.spokenText || activeScene?.rawText || '',
-          dialogueLines: castFormat === 'dialogue' ? activeBeats : undefined,
-          persona: narratorPersona,
-          storyStyle,
-          mode: castFormat,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success && data.audioBase64) {
-        const mime = data.format || 'audio/mpeg';
-        const ext = mime.includes('mpeg') ? 'mp3' : 'wav';
-        const blob = base64ToBlob(data.audioBase64, mime);
+      const allCached: CachedBeatAudio[] = [];
+      for (let i = 0; i < activeBeats.length; i++) {
+        const key = getBeatCacheKey(activeSceneIndex, i, activeBeats[i]);
+        const item = beatAudioCacheRef.current.get(key);
+        if (item) allCached.push(item);
+      }
+
+      const triggerDownload = (blob: Blob, ext: string) => {
         const dlUrl = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = dlUrl;
@@ -1308,9 +1453,48 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
         link.click();
         document.body.removeChild(link);
         setTimeout(() => URL.revokeObjectURL(dlUrl), 1500);
+      };
+
+      if (allCached.length === activeBeats.length) {
+        if (allCached.every((c) => c.format.includes('mpeg'))) {
+          triggerDownload(new Blob(allCached.map((c) => c.blob), { type: 'audio/mpeg' }), 'mp3');
+          return;
+        }
+        if (allCached.every((c) => c.format.includes('wav'))) {
+          const mergedWav = await mergeWavBlobs(allCached.map((c) => c.blob));
+          if (mergedWav) {
+            triggerDownload(mergedWav, 'wav');
+            return;
+          }
+        }
+      }
+
+      // Fallback to full single-file synthesis for download
+      const res = await fetchWithTimeout(
+        '/api/stories/narrate',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: activeSpokenScript?.spokenText || activeScene?.rawText || '',
+            dialogueLines: castFormat === 'dialogue' ? activeBeats : undefined,
+            persona: narratorPersona,
+            storyStyle,
+            mode: castFormat,
+          }),
+        },
+        22000
+      );
+      const data = await res.json();
+      if (res.ok && data.success && data.audioBase64) {
+        const mime = data.format || 'audio/mpeg';
+        const ext = mime.includes('mpeg') ? 'mp3' : 'wav';
+        triggerDownload(base64ToBlob(data.audioBase64, mime), ext);
       }
     } catch {
       // Ignore transient download error
+    } finally {
+      setIsDownloadingAudio(false);
     }
   };
 
@@ -1383,6 +1567,13 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
       } catch {}
     }
 
+    if (!replyAudioRef.current) {
+      const replyEl = new Audio();
+      replyEl.setAttribute('playsinline', 'true');
+      replyAudioRef.current = replyEl;
+    }
+    unlockAudioElementForGesture(replyAudioRef.current);
+
     const historyPayload = qaHistory.slice(-3).flatMap((turn) => [
       { role: 'user', text: turn.question },
       { role: 'storyteller', text: turn.answer },
@@ -1393,23 +1584,27 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
         .map((s) => `${s.title}: ${s.content[0] || ''}`)
         .join(' ')}`;
 
-      const res = await fetch('/api/stories/ask', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          storyName: `${story.name} (${story.honorific})`,
-          storyContext: storySummary,
-          question: q,
-          persona: narratorPersona,
-          includeAudio: true,
-          quranEvidence: story.quranEvidence.slice(0, 3).map((e) => ({
-            citation: e.citation,
-            translation: e.translation,
-          })),
-          lessons: story.teachingsAndLessons.slice(0, 4),
-          history: historyPayload,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        '/api/stories/ask',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            storyName: `${story.name} (${story.honorific})`,
+            storyContext: storySummary,
+            question: q,
+            persona: narratorPersona,
+            includeAudio: true,
+            quranEvidence: story.quranEvidence.slice(0, 3).map((e) => ({
+              citation: e.citation,
+              translation: e.translation,
+            })),
+            lessons: story.teachingsAndLessons.slice(0, 4),
+            history: historyPayload,
+          }),
+        },
+        15500
+      );
 
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -1630,11 +1825,16 @@ export function StoryAudioPlayer({ story, onSectionClick }: StoryAudioPlayerProp
             {audioSource === 'narration' && hasLoadedAudioForScene && (
               <button
                 onClick={handleDownloadSceneAudio}
-                className="px-3 py-1.5 rounded-xl bg-bg-card hover:border-accent-gold border border-[var(--border-subtle)] text-text-secondary hover:text-accent-gold font-ui text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                disabled={isDownloadingAudio}
+                className="px-3 py-1.5 rounded-xl bg-bg-card hover:border-accent-gold border border-[var(--border-subtle)] text-text-secondary hover:text-accent-gold font-ui text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-60"
                 title="Save narrated scene audio for offline listening"
               >
-                <Download className="w-3.5 h-3.5" />
-                <span>Save Audio</span>
+                {isDownloadingAudio ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Download className="w-3.5 h-3.5" />
+                )}
+                <span>{isDownloadingAudio ? 'Saving...' : 'Save Audio'}</span>
               </button>
             )}
 

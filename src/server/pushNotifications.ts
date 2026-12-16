@@ -1,15 +1,12 @@
 import webpush from 'web-push';
 import { query } from './db.ts';
 
-// Load VAPID key pair strictly from environment variables, or generate an ephemeral key pair in memory.
-const envPublicKey = (process.env.VAPID_PUBLIC_KEY || '').trim();
-const envPrivateKey = (process.env.VAPID_PRIVATE_KEY || '').trim();
-const ephemeralKeys = !envPublicKey || !envPrivateKey ? webpush.generateVAPIDKeys() : null;
+// Auto-generate server-side VAPID keys in memory so Web Push works out of the box without manual secrets.
+const generatedVapidKeys = webpush.generateVAPIDKeys();
 
-export const VAPID_PUBLIC_KEY = envPublicKey || ephemeralKeys!.publicKey;
-const VAPID_PRIVATE_KEY = envPrivateKey || ephemeralKeys!.privateKey;
-
-const VAPID_SUBJECT = (process.env.VAPID_SUBJECT || '').trim() || 'mailto:notifications@noor.app';
+export const VAPID_PUBLIC_KEY = generatedVapidKeys.publicKey;
+const VAPID_PRIVATE_KEY = generatedVapidKeys.privateKey;
+const VAPID_SUBJECT = 'mailto:notifications@noor.app';
 
 webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 

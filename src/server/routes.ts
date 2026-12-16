@@ -1312,55 +1312,58 @@ apiRouter.post('/stories/dramatize', async (req, res: Response) => {
       try {
         const styleInstruction =
           storyStyle === 'bedtime'
-            ? 'Adapt this into a serene, gentle, soothing spoken story told in a calm evening voice. Keep sentences flowing softly.'
+            ? 'Adapt this into a serene, gentle, soothing spoken story told in a soft evening voice. Keep sentences flowing softly with natural pauses.'
             : storyStyle === 'family'
             ? 'Adapt this into warm, clear, captivating fireside storytelling easy for families and younger listeners to follow with wonder.'
             : storyStyle === 'reflective'
             ? 'Adapt this into a deeply contemplative, heartfelt spoken reflection focusing on emotional resonance and divine mercy.'
-            : 'Adapt this into an intimate, richly human spoken narrative as if a gifted master storyteller is sitting right beside the listener.';
+            : 'Adapt this into an intimate, richly human spoken narrative as if a gifted master storyteller is sitting beside the listener by lantern-light.';
 
-        const prompt = `Transform this historical Islamic passage about ${storyName} ${honorific} (${meaning}) — Scene: "${sceneTitle}" — into natural human speech that sounds completely authentic when read aloud, never robotic or textbook-like.
+        const prompt = `Transform this historical Islamic passage about ${storyName} (${meaning}) — Scene: "${sceneTitle}" — into natural human speech that sounds completely authentic, warm, and alive when spoken aloud, never robotic or textbook-like.
 
 Rules:
-1. Preserve complete Islamic reverence and historical accuracy strictly aligned with Quranic & classical scholarship. Do not invent non-canonical miracles.
-2. Insert occasional subtle "<breath>" markers before major emotional turns (max 2-3 per passage) and use natural punctuation (em-dashes, commas, ellipses) so human pacing breathes naturally.
-3. Keep spoken length around 110–165 words so it flows smoothly without dragging.
-4. For dialogueLines: produce 3 to 5 alternating conversational beats between exactly two speakers ("Narrator" telling the gripping story, and "Companion" offering brief, heartfelt listener reflections grounded in the scene). Tag each beat's emotion as one of: calm, awe, dramatic, tender, reflective.
+1. Preserve complete Islamic reverence and historical accuracy strictly aligned with the Quran and classical scholarship (Ibn Kathir / Sahih Hadith). Write "peace be upon him" in English words rather than Arabic symbols inside English sentences.
+2. Insert occasional subtle "<breath>" markers before emotional turns (max 2-3 per passage) and use natural punctuation (em-dashes, commas, ellipses) so human pacing breathes organically.
+3. Keep spoken length around 105–155 words so it flows smoothly without dragging.
+4. For dialogueLines: produce 3 to 5 alternating conversational beats between exactly two speakers ("Narrator" telling the gripping story, and "Companion" offering brief, heartfelt listener reflections or subtle natural affirmations like "|mhm|" grounded in the scene). Tag each beat's emotion as one of: calm, awe, dramatic, tender, reflective.
 5. Style focus: ${styleInstruction}
 
 Passage:
 ${boundedRawText.slice(0, 2200)}`;
 
-        const response = await withGeminiRetry(() =>
-          ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
-            contents: prompt,
-            config: {
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              responseMimeType: 'application/json',
-              responseSchema: {
-                type: Type.OBJECT,
-                properties: {
-                  spokenText: {
-                    type: Type.STRING,
-                    description: 'Natural human single-voice spoken adaptation with subtle <breath> cues.',
-                  },
-                  dialogueLines: {
-                    type: Type.ARRAY,
-                    items: {
-                      type: Type.OBJECT,
-                      properties: {
-                        speaker: { type: Type.STRING },
-                        text: { type: Type.STRING },
-                        emotion: { type: Type.STRING },
-                      },
+        const response = await withGeminiRetry(
+          () =>
+            ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: prompt,
+              config: {
+                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                responseMimeType: 'application/json',
+                responseSchema: {
+                  type: Type.OBJECT,
+                  properties: {
+                    spokenText: {
+                      type: Type.STRING,
+                      description: 'Natural human single-voice spoken adaptation with subtle <breath> cues.',
                     },
-                    description: '3 to 5 short fireside beats alternating between Narrator and Companion.',
+                    dialogueLines: {
+                      type: Type.ARRAY,
+                      items: {
+                        type: Type.OBJECT,
+                        properties: {
+                          speaker: { type: Type.STRING },
+                          text: { type: Type.STRING },
+                          emotion: { type: Type.STRING },
+                        },
+                      },
+                      description: '3 to 5 short fireside beats alternating between Narrator and Companion.',
+                    },
                   },
                 },
               },
-            },
-          })
+            }),
+          1,
+          6500
         );
 
         const parsed = JSON.parse((response.text ?? '{}').trim()) as {
@@ -1465,37 +1468,42 @@ apiRouter.post('/stories/narrate-beat', async (req, res: Response) => {
     const ttsAi = !isGeminiKeyInvalid() ? getGeminiTtsClient() : null;
     if (ttsAi) {
       try {
-        const response = await withGeminiRetry(() =>
-          ttsAi.models.generateContent({
-            model: 'gemini-3.8-flash-tts',
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: text.slice(0, 1400),
-                    speechMetadata: {
-                      style: `${safeSpeaker === 'Companion' ? profile.companionStyle : profile.style} ${toneNote} Emotion: ${safeEmotion}.`,
+        const interaction: any = await withGeminiRetry(
+          () =>
+            (ttsAi.interactions as any).create({
+              model: 'gemini-3.8-flash-tts',
+              input: [
+                {
+                  type: 'text',
+                  text: text.slice(0, 1400),
+                  annotations: [
+                    {
+                      type: 'speech_metadata',
+                      speaker: safeSpeaker,
+                      style: `${safeSpeaker === 'Companion' ? profile.companionStyle : profile.style} ${toneNote} Emotion: ${safeEmotion}. Speak naturally with organic breathing and human cadence.`,
                     },
-                  } as any,
+                  ],
+                },
+              ],
+              response_format: { type: 'audio' },
+              generation_config: {
+                speech_config: [
+                  {
+                    language: 'en-US',
+                    voice: voiceName,
+                  },
                 ],
               },
-            ],
-            config: {
-              responseModalities: ['AUDIO'],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: { voiceName },
-                },
-              },
-            },
-          })
+              store: false,
+            }),
+          2,
+          12000
         );
 
-        const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+        const base64Audio: string | undefined = interaction?.output_audio?.data;
         if (base64Audio) {
           const byteLen = Buffer.from(base64Audio, 'base64').length;
-          // Gemini PCM/WAV is ~48KB/s (24kHz 16-bit mono)
+          // Gemini unary WAV is 24kHz 16-bit mono (~48KB/s)
           const estDur = Number(Math.max(1.2, (byteLen - 44) / 48000).toFixed(2));
           const wordTimings = buildEstimatedWordTimings(text, estDur);
           rememberAudioClip(cacheDigest, {
@@ -1615,77 +1623,79 @@ apiRouter.post('/stories/narrate', async (req, res: Response) => {
 
         try {
           if (useDialogueMode) {
-            const parts = (dialogueLines as Array<{ speaker?: string; text?: string }>)
+            const inputBlocks = (dialogueLines as Array<{ speaker?: string; text?: string }>)
               .slice(0, 6)
               .map((line) => {
                 const isCompanion = line.speaker === 'Companion';
+                const speakerLabel = isCompanion ? 'Companion' : 'Narrator';
                 return {
-                  text: `${isCompanion ? 'Companion' : 'Narrator'}: ${(line.text || '').slice(0, 450)}`,
-                  speechMetadata: {
-                    speaker: isCompanion ? 'Companion' : 'Narrator',
-                    style: isCompanion
-                      ? `${profile.companionStyle} ${toneNote}`
-                      : `${profile.style} ${toneNote}`,
-                  },
+                  type: 'text',
+                  text: `${speakerLabel}: ${(line.text || '').slice(0, 450)}`,
+                  annotations: [
+                    {
+                      type: 'speech_metadata',
+                      speaker: speakerLabel,
+                      style: isCompanion
+                        ? `${profile.companionStyle} ${toneNote}`
+                        : `${profile.style} ${toneNote}`,
+                    },
+                  ],
                 };
               });
 
-            const response = await withGeminiRetry(() =>
-              ttsAi.models.generateContent({
-                model: 'gemini-3.8-flash-tts',
-                contents: [{ role: 'user', parts: parts as any }],
-                config: {
-                  responseModalities: ['AUDIO'],
-                  speechConfig: {
-                    multiSpeakerVoiceConfig: {
-                      speakerVoiceConfigs: [
-                        {
-                          speaker: 'Narrator',
-                          voiceConfig: {
-                            prebuiltVoiceConfig: { voiceName: primaryVoice },
-                          },
-                        },
-                        {
-                          speaker: 'Companion',
-                          voiceConfig: {
-                            prebuiltVoiceConfig: { voiceName: profile.companionVoice },
-                          },
-                        },
+            const interaction: any = await withGeminiRetry(
+              () =>
+                (ttsAi.interactions as any).create({
+                  model: 'gemini-3.8-flash-tts',
+                  input: inputBlocks,
+                  response_format: { type: 'audio' },
+                  generation_config: {
+                    speech_config: {
+                      speakers: [
+                        { speaker: 'Narrator', voice: primaryVoice },
+                        { speaker: 'Companion', voice: profile.companionVoice },
                       ],
                     },
                   },
-                },
-              })
+                  store: false,
+                }),
+              2,
+              15000
             );
-            base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+            base64Audio = interaction?.output_audio?.data;
           } else {
-            const response = await withGeminiRetry(() =>
-              ttsAi.models.generateContent({
-                model: 'gemini-3.8-flash-tts',
-                contents: [
-                  {
-                    role: 'user',
-                    parts: [
-                      {
-                        text: text.slice(0, 1500),
-                        speechMetadata: {
+            const interaction: any = await withGeminiRetry(
+              () =>
+                (ttsAi.interactions as any).create({
+                  model: 'gemini-3.8-flash-tts',
+                  input: [
+                    {
+                      type: 'text',
+                      text: text.slice(0, 1500),
+                      annotations: [
+                        {
+                          type: 'speech_metadata',
+                          speaker: 'Narrator',
                           style: `${profile.style} ${toneNote}`,
                         },
-                      } as any,
+                      ],
+                    },
+                  ],
+                  response_format: { type: 'audio' },
+                  generation_config: {
+                    speech_config: [
+                      {
+                        language: 'en-US',
+                        voice: primaryVoice,
+                      },
                     ],
                   },
-                ],
-                config: {
-                  responseModalities: ['AUDIO'],
-                  speechConfig: {
-                    voiceConfig: {
-                      prebuiltVoiceConfig: { voiceName: primaryVoice },
-                    },
-                  },
-                },
-              })
+                  store: false,
+                }),
+              2,
+              15000
             );
-            base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+            base64Audio = interaction?.output_audio?.data;
           }
         } catch (flashTtsErr: any) {
           const parsedErr = parseGeminiError(flashTtsErr);
@@ -1695,33 +1705,37 @@ apiRouter.post('/stories/narrate', async (req, res: Response) => {
 
           usedModel = 'gemini-3.8-flash-lite-tts';
           const fallbackText = text.replace(/<breath>/gi, '...').replace(/\|[^|]+\|/g, '');
-          const liteResponse = await withGeminiRetry(() =>
-            ttsAi.models.generateContent({
-              model: 'gemini-3.8-flash-lite-tts',
-              contents: [
-                {
-                  role: 'user',
-                  parts: [
-                    {
-                      text: fallbackText.slice(0, 1400),
-                      speechMetadata: {
+          const liteInteraction: any = await withGeminiRetry(
+            () =>
+              (ttsAi.interactions as any).create({
+                model: 'gemini-3.8-flash-lite-tts',
+                input: [
+                  {
+                    type: 'text',
+                    text: fallbackText.slice(0, 1400),
+                    annotations: [
+                      {
+                        type: 'speech_metadata',
                         style: `${profile.style} ${toneNote}`,
                       },
-                    } as any,
+                    ],
+                  },
+                ],
+                response_format: { type: 'audio' },
+                generation_config: {
+                  speech_config: [
+                    {
+                      language: 'en-US',
+                      voice: primaryVoice,
+                    },
                   ],
                 },
-              ],
-              config: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: primaryVoice },
-                  },
-                },
-              },
-            })
+                store: false,
+              }),
+            1,
+            12000
           );
-          base64Audio = liteResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          base64Audio = liteInteraction?.output_audio?.data;
         }
 
         if (base64Audio) {
@@ -1827,47 +1841,57 @@ apiRouter.post('/stories/ask', async (req, res: Response) => {
           .map((h: any) => `${h.role === 'storyteller' ? 'Storyteller' : 'Listener'}: ${String(h.text || '').slice(0, 260)}`)
           .join('\n');
 
-        const answerResp = await withGeminiRetry(() =>
-          ai.models.generateContent({
-            model: 'gemini-4-hydrogen',
-            contents: `Story Focus: ${storyName}\nStory Context:\n${String(storyContext).slice(0, 2200)}\n${historyTranscript ? `\nRecent Dialogue:\n${historyTranscript}\n` : ''}\nListener's Question: "${question.trim().slice(0, 320)}"`,
-            config: {
-              thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              systemInstruction:
-                'You are a warm, scholarly Islamic storyteller speaking gently to an attentive listener. Answer the listener’s question in 2 to 4 natural spoken sentences grounded faithfully in the Quran and authentic Islamic tradition. Reference specific verses or lessons when relevant, and speak directly with warmth, clarity, and humility.',
-            },
-          })
+        const answerResp = await withGeminiRetry(
+          () =>
+            ai.models.generateContent({
+              model: 'gemini-4-hydrogen',
+              contents: `Story Focus: ${storyName}\nStory Context:\n${String(storyContext).slice(0, 2200)}\n${historyTranscript ? `\nRecent Dialogue:\n${historyTranscript}\n` : ''}\nListener's Question: "${question.trim().slice(0, 320)}"`,
+              config: {
+                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                systemInstruction:
+                  'You are a warm, scholarly Islamic storyteller speaking gently to an attentive listener. Answer the listener’s question in 2 to 4 natural spoken sentences grounded faithfully in the Quran and authentic Islamic tradition (Ibn Kathir, Sahih al-Bukhari, Sahih Muslim). Reference specific verses or lessons when relevant, and speak directly with warmth, clarity, and humility.',
+              },
+            }),
+          1,
+          6500
         );
 
         answerText = (answerResp.text || '').trim();
 
         if (answerText && includeAudio && ttsAi) {
           const profile = PERSONA_VOICE_PROFILES[persona] || PERSONA_VOICE_PROFILES.chronicler;
-          const ttsResp = await withGeminiRetry(() =>
-            ttsAi.models.generateContent({
-              model: 'gemini-3.8-flash-tts',
-              contents: [
-                {
-                  role: 'user',
-                  parts: [
+          const ttsInteraction: any = await withGeminiRetry(
+            () =>
+              (ttsAi.interactions as any).create({
+                model: 'gemini-3.8-flash-tts',
+                input: [
+                  {
+                    type: 'text',
+                    text: `<breath> ${answerText.slice(0, 900)}`,
+                    annotations: [
+                      {
+                        type: 'speech_metadata',
+                        speaker: 'Narrator',
+                        style: profile.style,
+                      },
+                    ],
+                  },
+                ],
+                response_format: { type: 'audio' },
+                generation_config: {
+                  speech_config: [
                     {
-                      text: `<breath> ${answerText.slice(0, 900)}`,
-                      speechMetadata: { style: profile.style },
-                    } as any,
+                      language: 'en-US',
+                      voice: profile.voiceName,
+                    },
                   ],
                 },
-              ],
-              config: {
-                responseModalities: ['AUDIO'],
-                speechConfig: {
-                  voiceConfig: {
-                    prebuiltVoiceConfig: { voiceName: profile.voiceName },
-                  },
-                },
-              },
-            })
+                store: false,
+              }),
+            1,
+            11000
           );
-          audioBase64 = ttsResp.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+          audioBase64 = ttsInteraction?.output_audio?.data;
           if (audioBase64) {
             audioFormat = 'audio/wav';
             const byteLen = Buffer.from(audioBase64, 'base64').length;

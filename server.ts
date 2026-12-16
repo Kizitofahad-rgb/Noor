@@ -124,8 +124,11 @@ app.use('/api', (req: Request, res: Response, next) => {
     bucketKey = `auth:${clientIp}:${reqPath}`;
     limit = 15;
     windowMs = 15 * 60 * 1000;
+  } else if (reqPath.startsWith('/stories/')) {
+    bucketKey = `stories:${clientIp}`;
+    limit = 240;
+    windowMs = 5 * 60 * 1000;
   } else if (
-    reqPath.startsWith('/stories/') ||
     reqPath === '/notifications/send-test' ||
     reqPath === '/notifications/trigger-now' ||
     reqPath === '/notifications/trigger-reminder' ||
